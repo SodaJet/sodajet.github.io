@@ -64,12 +64,12 @@
     }
 
     // 站点运行天数
-    var runtime = document.querySelector('[data-runtime]');
-    if (runtime) {
-      var start = new Date(2025, 4, 10).getTime();
-      var days = Math.floor((Date.now() - start) / 86400000);
-      runtime.textContent = days >= 0 ? days : 0;
-    }
+    var runtimes = document.querySelectorAll('[data-runtime]');
+    var start = new Date(2025, 4, 10).getTime();
+    var days = Math.max(0, Math.floor((Date.now() - start) / 86400000));
+    runtimes.forEach(function (runtime) {
+      runtime.textContent = days.toLocaleString('zh-CN');
+    });
 
     // 搜索
     var panel = document.querySelector('.search-panel');
