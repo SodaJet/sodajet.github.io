@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>关于 - SodaJet</title>
+  <meta name="description" content="关于 SodaJet 个人博客与作者 Jet。">
+  <link rel="canonical" href="https://www.sodajet.top/about/">
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0f17" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SodaJet">
+  <meta property="og:title" content="关于 - SodaJet">
+  <meta property="og:url" content="https://www.sodajet.top/about/">
+  <link rel="stylesheet" href="/css/style.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('theme');
+        if (t === 'dark' || t === 'light') {
+          document.documentElement.setAttribute('data-theme', t);
+        } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="/"><span class="brand-mark">SJ</span>SodaJet</a>
+      <nav class="nav" aria-label="主导航">
+        <a href="/">首页</a>
+        <a href="/archives/">归档</a>
+        <a href="/tags/">标签</a>
+        <a href="/about/" class="active">关于</a>
+      </nav>
+      <button class="icon-btn" type="button" data-search-open aria-label="站内搜索" title="搜索 (Ctrl+K)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="icon-btn" type="button" data-theme-toggle aria-label="切换主题" title="切换主题">
+        <svg data-theme-icon viewBox="0 0 24 24" aria-hidden="true"></svg>
+      </button>
+      <button class="icon-btn menu-toggle" type="button" data-menu-toggle aria-label="打开菜单">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-head">
+      <h1>关于</h1>
+      <p>行到水穷处，坐看云起时</p>
+    </div>
+    <div class="panel">
+      <p style="margin-top:0">你好，欢迎来到 <strong>SodaJet</strong> 的个人博客。这里记录我的学习、思考与生活，也希望无论多大都能保持对未知世界的好奇心。</p>
+      <p>博客于 2025 年 5 月 10 日正式上线，托管在 GitHub Pages，并绑定了自定义域名 <a href="https://www.sodajet.top/">www.sodajet.top</a>。</p>
+      <div class="about-grid">
+        <div class="about-item">
+          <div class="label">博客名称</div>
+          <div class="value">SodaJet</div>
+        </div>
+        <div class="about-item">
+          <div class="label">作者</div>
+          <div class="value">Jet</div>
+        </div>
+        <div class="about-item">
+          <div class="label">上线时间</div>
+          <div class="value">2025-05-10</div>
+        </div>
+        <div class="about-item">
+          <div class="label">GitHub</div>
+          <div class="value"><a href="https://github.com/SodaJet" target="_blank" rel="noopener">@SodaJet</a></div>
+        </div>
+        <div class="about-item">
+          <div class="label">站点技术</div>
+          <div class="value">原生 HTML / CSS / JavaScript</div>
+        </div>
+        <div class="about-item">
+          <div class="label">托管方式</div>
+          <div class="value">GitHub Pages</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-links">
+        <a href="/">首页</a>
+        <a href="/archives/">归档</a>
+        <a href="/tags/">标签</a>
+        <a href="/about/">关于</a>
+        <a href="https://github.com/SodaJet" target="_blank" rel="noopener">GitHub</a>
+      </div>
+      <div>© 2025–2026 SodaJet · 行到水穷处，坐看云起时</div>
+      <div>本站已运行 <span data-runtime>0</span> 天 · 由 GitHub Pages 托管</div>
+    </div>
+  </footer>
+
+  <div class="search-panel" role="dialog" aria-modal="true" aria-label="站内搜索">
+    <div class="search-box">
+      <input type="search" placeholder="搜索文章标题、标签或内容…" aria-label="搜索关键词" autocomplete="off">
+      <div class="search-results"></div>
+    </div>
+  </div>
+  <script src="/js/main.js" defer></script>
+</body>
+</html>

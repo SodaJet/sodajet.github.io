@@ -1,210 +1,172 @@
-// utils
-const util = {
+(function () {
+  'use strict';
 
-  // https://github.com/jerryc127/hexo-theme-butterfly
-  diffDate: (d, more = false) => {
-    const dateNow = new Date()
-    const datePost = new Date(d)
-    const dateDiff = dateNow.getTime() - datePost.getTime()
-    const minute = 1000 * 60
-    const hour = minute * 60
-    const day = hour * 24
+  var root = document.documentElement;
+  var THEME_KEY = 'theme';
 
-    let result
-    if (more) {
-      const dayCount = dateDiff / day
-      const hourCount = dateDiff / hour
-      const minuteCount = dateDiff / minute
-
-      if (dayCount > 14) {
-        result = null
-      } else if (dayCount >= 1) {
-        result = parseInt(dayCount) + ' ' + ctx.date_suffix.day
-      } else if (hourCount >= 1) {
-        result = parseInt(hourCount) + ' ' + ctx.date_suffix.hour
-      } else if (minuteCount >= 1) {
-        result = parseInt(minuteCount) + ' ' + ctx.date_suffix.min
-      } else {
-        result = ctx.date_suffix.just
-      }
-    } else {
-      result = parseInt(dateDiff / day)
-    }
-    return result
-  },
-
-  copy: (id, msg) => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.select();
-      document.execCommand("Copy");
-      if (msg && msg.length > 0) {
-        hud.toast(msg, 2500);
-      }
-    }
-  },
-
-  toggle: (id) => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.classList.toggle("display");
-    }
-  },
-
-  scrollTop: () => {
-    window.scrollTo({top: 0, behavior: "smooth"});
-  },
-
-  scrollComment: () => {
-    document.getElementById('comments').scrollIntoView({behavior: "smooth"});
-  },
-
-  viewportLazyload: (target, func, enabled = true) => {
-    if (!enabled || !("IntersectionObserver" in window)) {
-      func();
-      return;
-    }
-    const observer = new IntersectionObserver((entries) => {
-      if (entries[0].intersectionRatio > 0) {
-        func();
-        observer.disconnect();
-      }
-    });
-    observer.observe(target);
+  function currentTheme() {
+    var attr = root.getAttribute('data-theme');
+    if (attr === 'dark' || attr === 'light') return attr;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   }
-}
 
-const hud = {
-  toast: (msg, duration) => {
-    const d = Number(isNaN(duration) ? 2000 : duration);
-    var el = document.createElement('div');
-    el.classList.add('toast');
-    el.classList.add('show');
-    el.innerHTML = msg;
-    document.body.appendChild(el);
+  function applyTheme(theme) {
+    root.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch (e) {
+      /* 忽略无痕模式下的存储失败 */
+    }
+    var icon = document.querySelector('[data-theme-icon]');
+    if (icon) {
+      icon.innerHTML =
+        theme === 'dark'
+          ? '<path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'
+          : '<path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+    }
+    syncGiscusTheme(theme);
+  }
 
-    setTimeout(function(){ document.body.removeChild(el) }, d);
-    
-  },
+  function syncGiscusTheme(theme) {
+    var iframe = document.querySelector('iframe.giscus-frame');
+    if (!iframe) return;
+    iframe.contentWindow.postMessage(
+      { giscus: { setConfig: { theme: theme === 'dark' ? 'dark' : 'light' } } },
+      'https://giscus.app'
+    );
+  }
 
-}
-
-// defines
-
-const l_body = document.querySelector('.l_body');
-
-
-const init = {
-  toc: () => {
-    utils.jq(() => {
-      const scrollOffset = 32;
-      var segs = [];
-      $("article.md-text :header").each(function (idx, node) {
-        segs.push(node);
+  document.addEventListener('DOMContentLoaded', function () {
+    // 主题切换
+    var themeBtn = document.querySelector('[data-theme-toggle]');
+    if (themeBtn) {
+      var icon = themeBtn.querySelector('[data-theme-icon]');
+      if (icon) {
+        // 根据当前主题初始化图标
+        var t = currentTheme();
+        icon.innerHTML =
+          t === 'dark'
+            ? '<path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'
+            : '<path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+      }
+      themeBtn.addEventListener('click', function () {
+        applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
       });
-      function activeTOC() {
-        var scrollTop = $(this).scrollTop();
-        var topSeg = null;
-        for (var idx in segs) {
-          var seg = $(segs[idx]);
-          if (seg.offset().top > scrollTop + scrollOffset) {
-            continue;
-          }
-          if (!topSeg) {
-            topSeg = seg;
-          } else if (seg.offset().top >= topSeg.offset().top) {
-            topSeg = seg;
-          }
+    }
+
+    // 移动端导航
+    var menuBtn = document.querySelector('[data-menu-toggle]');
+    var nav = document.querySelector('.nav');
+    if (menuBtn && nav) {
+      menuBtn.addEventListener('click', function () {
+        nav.classList.toggle('open');
+      });
+    }
+
+    // 站点运行天数
+    var runtime = document.querySelector('[data-runtime]');
+    if (runtime) {
+      var start = new Date(2025, 4, 10).getTime();
+      var days = Math.floor((Date.now() - start) / 86400000);
+      runtime.textContent = days >= 0 ? days : 0;
+    }
+
+    // 搜索
+    var panel = document.querySelector('.search-panel');
+    var openBtn = document.querySelector('[data-search-open]');
+    var input = document.querySelector('.search-box input');
+    var resultsEl = document.querySelector('.search-results');
+    var posts = null;
+
+    function closeSearch() {
+      if (!panel) return;
+      panel.classList.remove('open');
+      document.body.style.overflow = '';
+    }
+
+    function renderResults(list, keyword) {
+      if (!resultsEl) return;
+      if (!list.length) {
+        resultsEl.innerHTML = '<div class="search-empty">没有找到相关内容</div>';
+        return;
+      }
+      resultsEl.innerHTML = list
+        .map(function (p) {
+          var snippet = p.excerpt || '';
+          return (
+            '<a href="' + p.url + '">' +
+            '<div class="sr-title">' + escapeHtml(p.title) + '</div>' +
+            '<div class="sr-meta">' + p.date + ' · ' + escapeHtml(snippet) + '</div>' +
+            '</a>'
+          );
+        })
+        .join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+
+    function doSearch(keyword) {
+      var q = keyword.trim().toLowerCase();
+      if (!posts) return;
+      if (!q) {
+        renderResults(posts, q);
+        return;
+      }
+      var matched = posts.filter(function (p) {
+        var haystack = (p.title + ' ' + (p.tags || []).join(' ') + ' ' + (p.content || '')).toLowerCase();
+        return haystack.indexOf(q) !== -1;
+      });
+      renderResults(matched, q);
+    }
+
+    if (panel && openBtn) {
+      openBtn.addEventListener('click', function () {
+        panel.classList.add('open');
+        document.body.style.overflow = 'hidden';
+        if (!posts) {
+          fetch('/search.json')
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+              posts = data;
+              doSearch(input ? input.value : '');
+            })
+            .catch(function () {
+              posts = [];
+              renderResults([], '');
+            });
         }
-        if (topSeg) {
-          $("#data-toc a.toc-link").removeClass("active");
-          var link = "#" + topSeg.attr("id");
-          if (link != '#undefined') {
-            const highlightItem = $('#data-toc a.toc-link[href="' + encodeURI(link) + '"]');
-            if (highlightItem.length > 0) {
-              highlightItem.addClass("active");
-            }
+        if (input) {
+          input.value = '';
+          setTimeout(function () { input.focus(); }, 30);
+        }
+        doSearch('');
+      });
+
+      panel.addEventListener('click', function (e) {
+        if (e.target === panel) closeSearch();
+      });
+
+      if (input) {
+        input.addEventListener('input', function () {
+          doSearch(input.value);
+        });
+      }
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') closeSearch();
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          if (panel.classList.contains('open')) {
+            closeSearch();
           } else {
-            $('#data-toc a.toc-link:first').addClass("active");
+            openBtn.click();
           }
         }
-      }
-      function scrollTOC() {
-        const e0 = document.querySelector('#data-toc .toc');
-        const e1 = document.querySelector('#data-toc .toc a.toc-link.active');
-        if (e0 == null || e1 == null) {
-          return;
-        }
-        const offsetBottom = e1.getBoundingClientRect().bottom - e0.getBoundingClientRect().bottom + 100;
-        const offsetTop = e1.getBoundingClientRect().top - e0.getBoundingClientRect().top - 64;
-        if (offsetTop < 0) {
-          e0.scrollBy({top: offsetTop, behavior: "smooth"});
-        } else if (offsetBottom > 0) {
-          e0.scrollBy({top: offsetBottom, behavior: "smooth"});
-        }
-      }
-      
-      var timeout = null;
-      window.addEventListener('scroll', function() {
-        activeTOC();
-        if(timeout !== null) clearTimeout(timeout);
-        timeout = setTimeout(function() {
-          scrollTOC();
-        }.bind(this), 50);
-      });      
-    })
-  },
-  sidebar: () => {
-    utils.jq(() => {
-      $("#data-toc a.toc-link").click(function (e) {
-        sidebar.dismiss();
       });
-    })
-  },
-  relativeDate: (selector) => {
-    selector.forEach(item => {
-      const $this = item
-      const timeVal = $this.getAttribute('datetime')
-      let relativeValue = util.diffDate(timeVal, true)
-      if (relativeValue) {
-        $this.innerText = relativeValue
-      }
-    })
-  },
-  /**
-   * Tabs tag listener (without twitter bootstrap).
-   */
-  registerTabsTag: function () {
-    // Binding `nav-tabs` & `tab-content` by real time permalink changing.
-    document.querySelectorAll('.tabs .nav-tabs .tab').forEach(element => {
-      element.addEventListener('click', event => {
-        event.preventDefault();
-        // Prevent selected tab to select again.
-        if (element.classList.contains('active')) return;
-        // Add & Remove active class on `nav-tabs` & `tab-content`.
-        [...element.parentNode.children].forEach(target => {
-          target.classList.toggle('active', target === element);
-        });
-        // https://stackoverflow.com/questions/20306204/using-queryselector-with-ids-that-are-numbers
-        const tActive = document.getElementById(element.querySelector('a').getAttribute('href').replace('#', ''));
-        [...tActive.parentNode.children].forEach(target => {
-          target.classList.toggle('active', target === tActive);
-        });
-        // Trigger event
-        tActive.dispatchEvent(new Event('tabs:click', {
-          bubbles: true
-        }));
-      });
-    });
-
-    window.dispatchEvent(new Event('tabs:register'));
-  },
-
-}
-
-
-// init
-init.toc()
-init.sidebar()
-init.relativeDate(document.querySelectorAll('#post-meta time'))
-init.registerTabsTag()
+    }
+  });
+})();
