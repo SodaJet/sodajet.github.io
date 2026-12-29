@@ -9,7 +9,7 @@ import {
 } from '../game/core.js';
 import {
   C, clamp, ARENA_THEMES, drawNaiwa, drawEnemy, drawTelegraph, drawPlayerBullet, drawEnemyBullet, drawPickup,
-  drawParticle, drawProp, drawMechanism, drawBreakable, drawText,
+  drawParticle, drawProp, drawMechanism, drawBreakable, drawText, drawBossMarker,
   drawChunkGround, drawChunkPatches, drawChunkDecor,
   rr, paint, circlePath, ellipsePath, starPath, heartPath, dropletPath, drawGroundShadow, mixHex,
 } from '../game/art.js';
@@ -37,6 +37,9 @@ const HZ_META = {
   shock: { name: '冲击波', col: '#FFD43B', fill: 'rgba(255,212,59,0.26)', stroke: 'rgba(255,155,74,0.95)', dot: 'rgba(255,247,227,0.7)', dotStroke: 'rgba(255,155,74,0.8)' },
   slime: { name: '粘液潭', col: '#8FE36B', fill: 'rgba(143,227,107,0.34)', stroke: 'rgba(56,168,90,0.9)', dot: 'rgba(220,255,190,0.6)', dotStroke: 'rgba(56,168,90,0.7)' },
   wing: { name: '翅膀冲击', col: '#FFF0B8', fill: 'rgba(255,243,168,0.28)', stroke: 'rgba(255,212,59,0.95)', dot: 'rgba(255,250,236,0.7)', dotStroke: 'rgba(255,155,74,0.8)' },
+  ripple: { name: '鲸尾波纹', col: '#8FD0FF', fill: 'rgba(127,183,255,0.3)', stroke: 'rgba(74,127,224,0.9)', dot: 'rgba(226,242,255,0.7)', dotStroke: 'rgba(74,127,224,0.7)' },
+  puddle: { name: '泪水水渍', col: '#7EDBFF', fill: 'rgba(126,219,255,0.32)', stroke: 'rgba(74,150,220,0.85)', dot: 'rgba(226,246,255,0.65)', dotStroke: 'rgba(74,150,220,0.7)' },
+  sound: { name: '木鼓声波', col: '#FFD43B', fill: 'rgba(255,212,59,0.26)', stroke: 'rgba(192,138,88,0.9)', dot: 'rgba(255,243,196,0.7)', dotStroke: 'rgba(192,138,88,0.75)' },
 };
 const WAVE_SUB = {
   2: '新面孔与热梗怪加入，注意红线预警',
@@ -51,8 +54,8 @@ const SKILL_COLORS = {
   ult: { fill: '#FF9B4A', accent: C.outline, label: '震波' },
 };
 const ENEMY_RADAR_COL = {
-  bigfish: '#7FB7FF', bananacat: '#FFE066', kangaroo: '#FF9FC4', alien: '#8FE36B', stickman: '#E6E0F2',
-  shielddog: '#C99A6B', sharkshoe: '#5C8FE8', hunter: '#FF7A8A', mini: '#FFB86B',
+  bigfish: '#7FB7FF', bananacat: '#FFE066', kangaroo: '#FFD43B', alien: '#9B8CFF', stickman: '#C08A58',
+  shielddog: '#7FCB7A', sharkshoe: '#3B7BE8', hunter: '#FF7A8A', mini: '#FFB86B',
   naidan: '#FFD43B', naitianshi: '#FFF0B8', naigema: '#FFC83D', naidan_clone: '#FFE27A',
 };
 const REF_DEATH_LINES = ['我是谁？', '发生甚么事了？', '刚才笑太猛了…'];
@@ -147,16 +150,16 @@ export function createScene() {
     if (cache.ctrl && cache.ctrl.key === key) return cache.ctrl;
     const left = vp.left, right = vp.right, bottom = vp.bottom;
     const top = safe.top;
-    // 暂停键：与 HUD 第一行对齐
-    const pauseCx = safe.right - 44;
-    const pauseCy = top + 54;
+    // 暂停键：直接贴画布右上边缘（不再遵守抖音小站安全区）
+    const pauseCx = vp.right - 44;
+    const pauseCy = vp.top + 44;
     const pauseHit = { x: pauseCx - 46, y: pauseCy - 46, w: 92, h: 92 };
-    // 右侧操控区：攻击/弹射/打滚/震波四键贴屏幕右/下边缘（攻击键在选到武器后才出现）
+    // 右侧操控区：攻击键更大并往中间收，技能键围绕其排布（攻击键开局即显示可用）
     const defs = [
-      { id: 'attack', x: right - 65, y: bottom - 71, visR: 62, hitR: 72 },
-      { id: 'dash', x: right - 190, y: bottom - 66, visR: 40, hitR: 48 },
-      { id: 'roll', x: right - 48, y: bottom - 202, visR: 42, hitR: 50 },
-      { id: 'ult', x: right - 164, y: bottom - 286, visR: 50, hitR: 58 },
+      { id: 'attack', x: right - 130, y: bottom - 132, visR: 72, hitR: 84 },
+      { id: 'dash', x: right - 265, y: bottom - 92, visR: 42, hitR: 52 },
+      { id: 'roll', x: right - 56, y: bottom - 252, visR: 44, hitR: 54 },
+      { id: 'ult', x: right - 190, y: bottom - 292, visR: 52, hitR: 60 },
     ];
     const buttons = {};
     for (const b of defs) buttons[b.id] = { id: b.id, x: b.x, y: b.y, visR: b.visR, hitR: b.hitR };
@@ -270,24 +273,22 @@ export function createScene() {
 
   function pauseLayout() {
     const safe = app.safe || app.box;
-    const store = app.store || {};
-    const key = safeKey('pause' + audio.isMuted() + ':' + audio.getVolume() + ':' + (store.autoFire !== false));
+    const key = safeKey('pause' + audio.isMuted() + ':' + audio.getVolume());
     if (cache.pause && cache.pause.key === key) return cache.pause;
     const cx = (safe.left + safe.right) / 2;
     const top = safe.top, bottom = safe.bottom;
     const safeH = bottom - top;
     const band = app.centeredBand(top, bottom);
     const panelW = Math.min(470, Math.max(260, band.width));
-    const panelH = Math.min(820, Math.max(580, safeH - 24));
+    const panelH = Math.min(760, Math.max(560, safeH - 24));
     const panelX = cx - panelW / 2;
     const panelY = top + (safeH - panelH) / 2;
-    const s = panelH / 820;
-    const resumeHit = app.placeCenteredHitbox({ width: Math.min(380, panelW - 60), height: 92, preferredY: panelY + 236 * s, hardMinWidth: 190, minHeight: 88 });
-    const restartHit = app.placeCenteredHitbox({ width: Math.min(380, panelW - 60), height: 84, preferredY: panelY + 330 * s, hardMinWidth: 190, minHeight: 80 });
-    const autoHit = app.placeCenteredHitbox({ width: Math.min(380, panelW - 60), height: 78, preferredY: panelY + 420 * s, hardMinWidth: 190, minHeight: 74 });
-    const muteHit = app.placeCenteredHitbox({ width: Math.min(380, panelW - 60), height: 78, preferredY: panelY + 598 * s, hardMinWidth: 190, minHeight: 74 });
-    const campHit = app.placeCenteredHitbox({ width: Math.min(320, panelW - 80), height: 76, preferredY: panelY + 690 * s, hardMinWidth: 180, minHeight: 72 });
-    let volY = panelY + 506 * s;
+    const s = panelH / 760;
+    const resumeHit = app.placeCenteredHitbox({ width: Math.min(380, panelW - 60), height: 92, preferredY: panelY + 258 * s, hardMinWidth: 190, minHeight: 88 });
+    const restartHit = app.placeCenteredHitbox({ width: Math.min(380, panelW - 60), height: 84, preferredY: panelY + 350 * s, hardMinWidth: 190, minHeight: 80 });
+    const muteHit = app.placeCenteredHitbox({ width: Math.min(380, panelW - 60), height: 78, preferredY: panelY + 556 * s, hardMinWidth: 190, minHeight: 74 });
+    const campHit = app.placeCenteredHitbox({ width: Math.min(320, panelW - 80), height: 76, preferredY: panelY + 660 * s, hardMinWidth: 180, minHeight: 72 });
+    let volY = panelY + 462 * s;
     let volDx = Math.min(126, panelW / 2 - 76);
     // 音量行：- [70%] +，确保三个触控点都在可交互安全区内
     for (let i = 0; i < 12; i++) {
@@ -295,8 +296,8 @@ export function createScene() {
       volY -= 10;
     }
     cache.pause = {
-      key, cx, panelX, panelY, panelW, panelH, heroY: panelY + 140 * s, titleY: panelY + 48 * s, heroS: 0.7 * Math.min(1, s + 0.12),
-      resume: rectFromHit(resumeHit), restart: rectFromHit(restartHit), auto: rectFromHit(autoHit), mute: rectFromHit(muteHit), camp: rectFromHit(campHit),
+      key, cx, panelX, panelY, panelW, panelH, heroY: panelY + 136 * s, titleY: panelY + 48 * s, heroS: 0.7 * Math.min(1, s + 0.12),
+      resume: rectFromHit(resumeHit), restart: rectFromHit(restartHit), mute: rectFromHit(muteHit), camp: rectFromHit(campHit),
       volY: volY, volDx: volDx,
       volMinus: { x: cx - volDx - 44, y: volY - 44, w: 88, h: 88 },
       volPlus: { x: cx + volDx - 44, y: volY - 44, w: 88, h: 88 },
@@ -489,7 +490,7 @@ export function createScene() {
     const store = app.store;
     const bonus = hasFullEnergy(store) ? 1 : 0;
     if (bonus) store.consumeEnergy();
-    detail.run = createRun({ nickname: store.nickname || '奶蛙特工', autoFireEnabled: store.autoFire !== false });
+    detail.run = createRun({ nickname: store.nickname || '奶蛙特工', autoFireEnabled: true });
     if (bonus) detail.run.pendingLevelUps += 1;
     detail.phase = 'playing';
     detail.choices = [];
@@ -544,7 +545,7 @@ export function createScene() {
     addBurst(p.x, p.y, 14, [C.yellow, C.cream, C.mint, C.coral, C.sky], 1.05, 'front', 'star');
     addBubbleBurst(p.x, p.y, 7, 0.9);
     addGroundRing(p.x, p.y, 26, 210, 14, C.yellow, 0.5, true);
-    const pickLabel = c.kind === 'weapon' ? '解锁 ' + c.name : c.kind === 'evolve' ? '进化 ' + c.name : c.kind === 'skill' ? '解锁 ' + c.name : c.name + ' Lv.' + (c.level + 1);
+    const pickLabel = c.kind === 'weapon' ? '获得 ' + c.name : c.kind === 'evolve' ? '进化 ' + c.name : c.kind === 'skill' ? '解锁 ' + c.name : c.name + ' Lv.' + (c.level + 1);
     addText(p.x, p.y - 118, pickLabel, C.yellow, 28, 0.9, 0, -64);
     fx.levelJumpT = 0.42;
     fx.zoomPunch = Math.max(fx.zoomPunch, 0.25);
@@ -718,10 +719,86 @@ export function createScene() {
   }
 
   function onKillFx(ev) {
+    const et = ev.enemyType;
     addGroundRing(ev.x, ev.y, ev.radius * 0.4, ev.radius * (ev.boss ? 5 : 1.6), ev.boss ? 26 : 8, ev.boss ? C.yellow : C.cream, ev.boss ? 0.8 : 0.28, !!ev.boss);
     addBurst(ev.x, ev.y, ev.boss ? 40 : ev.elite ? 20 : 9, ev.boss ? [C.yellow, C.cream, C.coral, C.mint, C.sky] : null, ev.boss ? 1.7 : ev.elite ? 1.25 : 0.85, 'front');
     addBubbleBurst(ev.x, ev.y, ev.boss ? 14 : ev.elite ? 5 : 2, ev.boss ? 1.5 : 0.8);
     addImpact(ev.x, ev.y - 6, ev.boss ? 46 : ev.elite ? 30 : 18, ev.boss ? '#FFE66B' : '#FFF7E3');
+    // 七种热梗怪各自的专属死亡反馈（不统一消失）
+    if (!ev.boss) {
+      const R = ev.radius;
+      const push = (o) => pushParticle(o);
+      if (et === 'bigfish') {
+        // 鲸鱼娘：飞散的蓝色水花 + 白米饭粒
+        addGroundRing(ev.x, ev.y, R * 0.5, R * 2.6, 14, '#7FB7FF', 0.5, true);
+        for (let i = 0; i < 12; i++) {
+          const a = Math.random() * Math.PI * 2, sp = 90 + Math.random() * 190;
+          push({ type: 'circle', layer: 'front', x: ev.x, y: ev.y - 8, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 90, size: 4 + Math.random() * 4, color: i % 3 === 0 ? '#E8F4FF' : '#7EDBFF', t: 0, life: 0.55 + Math.random() * 0.25, gravity: 320, alphaMax: 1 });
+        }
+        for (let i = 0; i < 7; i++) {
+          const a = Math.random() * Math.PI * 2, sp = 70 + Math.random() * 130;
+          push({ type: 'confetti', layer: 'front', x: ev.x, y: ev.y - 10, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 130, rot: Math.random() * 6, vr: 8, size: 3.4, color: '#FFFDF4', t: 0, life: 0.8, gravity: 380, alphaMax: 1 });
+        }
+      } else if (et === 'bananacat') {
+        // 香蕉猫：夸张的蓝色泪水喷溅
+        addGroundRing(ev.x, ev.y, R * 0.5, R * 2.2, 12, '#7EDBFF', 0.45, true);
+        for (let i = 0; i < 18; i++) {
+          const a = Math.random() * Math.PI * 2, sp = 110 + Math.random() * 230;
+          push({ type: 'circle', layer: 'front', x: ev.x, y: ev.y - 6, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 140, size: 4 + Math.random() * 5, color: i % 3 === 0 ? '#DFF6FF' : '#7EDBFF', t: 0, life: 0.6 + Math.random() * 0.3, gravity: 360, alphaMax: 1 });
+        }
+        addComicWord('哭哭…', ev.x, ev.y - 46, 22, -0.06, '#7EDBFF', 0.75);
+      } else if (et === 'kangaroo') {
+        // 肥嘟嘟袋鼠：夸张的弹性压缩
+        addGroundRing(ev.x, ev.y, R * 0.4, R * 2.4, 16, '#FFD43B', 0.5, true);
+        addGroundRing(ev.x, ev.y, R * 0.3, R * 1.7, 10, '#FFB0A8', 0.45, false);
+        for (let i = 0; i < 8; i++) {
+          const a = Math.random() * Math.PI * 2, sp = 80 + Math.random() * 160;
+          push({ type: 'puff', layer: 'front', x: ev.x + Math.cos(a) * R * 0.4, y: ev.y + Math.sin(a) * R * 0.3, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 50, size: 7, color: '#FFE27A', t: 0, life: 0.45, gravity: -40, alphaMax: 0.9 });
+        }
+      } else if (et === 'alien') {
+        // 外星人：星系坍缩
+        addGroundRing(ev.x, ev.y, R * 2.2, R * 0.3, 16, '#9B8CFF', 0.5, true);
+        addGroundRing(ev.x, ev.y, R * 1.6, R * 0.2, 10, '#7EDBFF', 0.42, false);
+        for (let i = 0; i < 14; i++) {
+          const a = (i / 14) * Math.PI * 2, rr0 = R * (0.8 + Math.random() * 0.8);
+          push({ type: 'star', layer: 'front', x: ev.x + Math.cos(a) * rr0, y: ev.y + Math.sin(a) * rr0, vx: -Math.cos(a) * 180, vy: -Math.sin(a) * 180, rot: a, vr: 6, size: 6, color: i % 2 ? '#C7A6FF' : '#FFF3A8', t: 0, life: 0.5, alphaMax: 1 });
+        }
+        for (let i = 0; i < 8; i++) {
+          const a = Math.random() * Math.PI * 2;
+          push({ type: 'circle', layer: 'front', x: ev.x + Math.cos(a) * R * 0.6, y: ev.y + Math.sin(a) * R * 0.6, vx: -Math.cos(a) * 120, vy: -Math.sin(a) * 120, size: 5, color: '#4A3A8C', t: 0, life: 0.42, alphaMax: 0.9 });
+        }
+      } else if (et === 'stickman') {
+        // 木棍人：碎成木屑
+        addGroundRing(ev.x, ev.y, R * 0.5, R * 2.0, 10, '#C08A58', 0.42, true);
+        for (let i = 0; i < 16; i++) {
+          const a = Math.random() * Math.PI * 2, sp = 90 + Math.random() * 210;
+          push({ type: 'confetti', layer: 'front', x: ev.x, y: ev.y - 6, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 130, rot: Math.random() * 6, vr: 12, size: 4 + Math.random() * 2.5, color: i % 3 === 0 ? '#D9A26B' : i % 3 === 1 ? '#B5773C' : '#8A5A2B', t: 0, life: 0.7 + Math.random() * 0.3, gravity: 460, alphaMax: 1 });
+        }
+        addText(ev.x, ev.y - 40, '碎了!', '#D9A26B', 22, 0.6, 0, -34);
+      } else if (et === 'shielddog') {
+        // 刀盾狗：刀和盾分别弹飞
+        for (const sx of [-1, 1]) {
+          push({ type: sx < 0 ? 'knife' : 'shield', layer: 'front', x: ev.x, y: ev.y - 10, vx: sx * (150 + Math.random() * 80), vy: -230 - Math.random() * 60, rot: Math.random() * 6, vr: sx * 12, size: sx < 0 ? 13 : 15, t: 0, life: 1.0, gravity: 620, alphaMax: 1 });
+        }
+        addGroundRing(ev.x, ev.y, R * 0.4, R * 2.0, 10, '#7FCB7A', 0.42, true);
+        for (let i = 0; i < 6; i++) {
+          const a = Math.random() * Math.PI * 2;
+          push({ type: 'puff', layer: 'front', x: ev.x, y: ev.y, vx: Math.cos(a) * 110, vy: Math.sin(a) * 110 - 60, size: 7, color: '#B8E8B0', t: 0, life: 0.45, alphaMax: 0.9 });
+        }
+      } else if (et === 'sharkshoe') {
+        // 耐克鲨鱼：运动鞋残影 + 蓝色冲击
+        addGroundRing(ev.x, ev.y, R * 0.5, R * 2.6, 16, '#3B7BE8', 0.55, true);
+        addGroundRing(ev.x, ev.y, R * 0.4, R * 1.8, 10, '#FFFFFF', 0.42, false);
+        for (let i = 0; i < 4; i++) {
+          push({ type: 'footprint', layer: 'ground', x: ev.x + (i - 1.5) * 22, y: ev.y + 12, vx: (i - 1.5) * 40, vy: 20, rot: (i - 1.5) * 0.25, size: 11, color: 'rgba(59,123,232,0.75)', t: 0, life: 1.3, alphaMax: 1 });
+        }
+        for (let i = 0; i < 10; i++) {
+          const a = Math.random() * Math.PI * 2, sp = 130 + Math.random() * 190;
+          push({ type: 'circle', layer: 'front', x: ev.x, y: ev.y - 8, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 80, size: 5, color: i % 2 ? '#3B7BE8' : '#7EDBFF', t: 0, life: 0.5, gravity: 220, alphaMax: 1 });
+        }
+        addComicWord('溜了溜了!', ev.x, ev.y - 48, 22, 0.05, '#7EDBFF', 0.75);
+      }
+    }
     if (ev.elite) {
       addText(ev.x, ev.y - 56, '+' + ev.score, C.yellow, 32, 0.95, 0, -64);
       audio.playSfx('levelup');
@@ -874,6 +951,10 @@ export function createScene() {
         case 'hazardStart': {
           const hm = HZ_META[ev.hzKind] || HZ_META.cream;
           if (ev.friendly) break;
+          if (ev.hzKind === 'puddle') {
+            addGroundRing(ev.x, ev.y, 14, ev.radius, 8, hm.col, 0.34, true);
+            break;
+          }
           audio.playSfx('explode');
           addGroundRing(ev.x, ev.y, ev.radius * 0.3, ev.radius, 12, hm.col, 0.4, true);
           break;
@@ -980,6 +1061,12 @@ export function createScene() {
           }
           break;
         case 'upgrade': break;
+        case 'skillUnlock':
+          audio.playSfx('levelup');
+          addComicWord('自动解锁：' + ev.name + '!', run.player.x, run.player.y - 118, 28, -0.03, '#FFE27A', 0.95);
+          addGroundRing(run.player.x, run.player.y, 22, 170, 14, '#FFE27A', 0.5, true);
+          addBurst(run.player.x, run.player.y, 10, ['#FFE27A', '#FFD43B', '#FFF7E3'], 0.95, 'front', 'star');
+          break;
         case 'dash':
           audio.playSfx('dash');
           fx.zoomPunch = Math.max(fx.zoomPunch, 0.42);
@@ -1335,6 +1422,47 @@ export function createScene() {
           audio.playSfx('attack');
           addGroundRing(ev.x, ev.y, 24, ev.radius, 8, '#FFE27A', 0.26, false);
           break;
+        case 'dogBash':
+          audio.playSfx('hit');
+          addGroundRing(ev.x, ev.y, 16, 120, 10, '#D7DEE8', 0.32, false);
+          addBurst(ev.x, ev.y, 6, ['#E8EEF5', '#FFF7E3', '#B8C8DC'], 0.7, 'front', 'puff');
+          addComicWord('盾撞!', ev.x, ev.y - 62, 24, 0.04, '#D7DEE8', 0.7);
+          fx.hitStop = Math.max(fx.hitStop, 0.02);
+          break;
+        case 'bigfishEat':
+          addText(ev.x, ev.y - 48, '干饭中…', '#FFF3C4', 20, 0.8, 0, -22);
+          break;
+        case 'tailSlam':
+          audio.playSfx('explode');
+          addGroundRing(ev.x, ev.y, 20, ev.radius, 18, '#7FB7FF', 0.46, true);
+          addGroundRing(ev.x, ev.y, 14, ev.radius * 0.72, 10, '#DFF4FF', 0.4, false);
+          addBurst(ev.x, ev.y, 12, ['#7EDBFF', '#BDEBFF', '#FFFDF4', '#5A8FE8'], 1.15, 'front');
+          fx.hitStop = Math.max(fx.hitStop, 0.03);
+          break;
+        case 'tearSplash':
+          addGroundRing(ev.x, ev.y, 10, ev.radius, 8, '#7EDBFF', 0.32, true);
+          for (let i = 0; i < 6; i++) {
+            const a = Math.random() * Math.PI * 2;
+            pushParticle({ type: 'circle', layer: 'front', x: ev.x, y: ev.y - 6, vx: Math.cos(a) * 120, vy: Math.sin(a) * 120 - 100, size: 4, color: '#7EDBFF', t: 0, life: 0.4, gravity: 320, alphaMax: 0.95 });
+          }
+          break;
+        case 'stickKnock': {
+          const idx = ev.index || 0;
+          audio.playSfx('hit');
+          addGroundRing(ev.x, ev.y, 16, ev.radius, 12 + idx * 4, idx === 2 ? '#FFD43B' : '#D9A26B', 0.4, idx === 2);
+          addBurst(ev.x, ev.y, 6 + idx * 2, ['#D9A26B', '#C08A58', '#FFE27A'], 0.8 + idx * 0.15, 'front', 'puff');
+          addText(ev.x, ev.y - 48 - idx * 8, idx === 0 ? '咚!' : idx === 1 ? '咚咚!' : '咚咚咚!', idx === 2 ? '#FFD43B' : '#FFE27A', 24 + idx * 4, 0.55, 0, -34);
+          fx.hitStop = Math.max(fx.hitStop, 0.018 + idx * 0.008);
+          break;
+        }
+        case 'sharkTrail': {
+          const dash = ev.kind === 'dash';
+          pushParticle({ type: 'footprint', layer: 'ground', x: ev.x + (Math.random() - 0.5) * 10, y: ev.y + 14, rot: ev.angle || 0, size: dash ? 12 : 9, color: 'rgba(59,123,232,0.72)', t: 0, life: dash ? 1.5 : 0.9, alphaMax: 1 });
+          if (dash) {
+            pushParticle({ type: 'circle', layer: 'front', x: ev.x, y: ev.y, vx: 0, vy: 0, size: 7, color: '#7EDBFF', t: 0, life: 0.2, alphaMax: 0.7 });
+          }
+          break;
+        }
         case 'bounce':
           fx.lines.push({ x1: ev.x1, y1: ev.y1, x2: ev.x2, y2: ev.y2, t: 0, life: 0.18 });
           audio.playSfx('hit');
@@ -1407,6 +1535,13 @@ export function createScene() {
             addBurst(ev.x, ev.y, 14, ['#FF9B4A', '#FFD43B', '#FFF3A8', C.cream], 1.3, 'front');
             audio.playSfx('explode');
             fx.hitStop = Math.max(fx.hitStop, 0.04);
+          } else if (ev.hzKind === 'ripple') {
+            addGroundRing(ev.x, ev.y, 24, ev.radius, 18, '#7FB7FF', 0.46, true);
+            addGroundRing(ev.x, ev.y, 16, ev.radius * 0.72, 10, '#DFF4FF', 0.42, false);
+            addBurst(ev.x, ev.y, 10, ['#7EDBFF', '#BDEBFF', '#FFFDF4'], 1.1, 'front');
+          } else if (ev.hzKind === 'sound') {
+            addGroundRing(ev.x, ev.y, 18, ev.radius, 14, '#FFD43B', 0.42, true);
+            addGroundRing(ev.x, ev.y, 12, ev.radius * 0.7, 8, '#D9A26B', 0.38, false);
           } else if (ev.friendly) {
             addGroundRing(ev.x, ev.y, 16, ev.radius, 10, hm.col, 0.36, true);
           }
@@ -1526,8 +1661,8 @@ export function createScene() {
       return;
     }
     const b = ctl.buttons;
-    // 攻击按钮：选中第一把武器后才出现；按住持续攻击，松开立即停火
-    if (run.player.weapons.length > 0 && hitCircle(p, b.attack.x, b.attack.y, b.attack.hitR)) {
+    // 攻击按钮：开局即显示可用；按住持续攻击，松开立即停火
+    if (hitCircle(p, b.attack.x, b.attack.y, b.attack.hitR)) {
       if (fireId === null) {
         fireId = e.pointerId;
         fireHeld = true;
@@ -1699,16 +1834,6 @@ export function createScene() {
     if (hitRect(p, m.restart)) {
       audio.playSfx('tap');
       beginRun();
-      app.invalidate();
-      return;
-    }
-    if (hitRect(p, m.auto)) {
-      const store = app.store;
-      const next = !(store && store.autoFire !== false);
-      if (store && store.setAutoFire) store.setAutoFire(next);
-      if (detail.run) detail.run.autoFireEnabled = next;
-      cache.pause = null;
-      audio.playSfx('choose');
       app.invalidate();
       return;
     }
@@ -2316,6 +2441,7 @@ export function createScene() {
         }
       }
       drawEnemy(ctx, e, t);
+      drawBossMarker(ctx, e, t);
       if (e.type === 'puffer' && e.hp < e.maxHp) {
         const w = 78, r = clamp(e.hp / e.maxHp, 0, 1);
         rr(ctx, e.x - w / 2, e.y - e.r * 1.62, w, 12, 6);
@@ -2638,19 +2764,20 @@ export function createScene() {
     const safe = app.safe || app.box;
     const vp = app.viewport || safe;
     const band = app.centeredBand(safe.top, safe.top + 240);
-    // 小地图固定在左上角；顶部信息条整体右移让位，避免压住雷达
-    const mapX = vp.left + 10;
-    const mapY = safe.top + 10;
-    const left = Math.max(band.left, mapX + RADAR_SIZE + 12);
-    const right = band.right, width = right - left, cx = (left + right) / 2;
-    const top = safe.top + 10;
+    const ctl = controlLayout();
+    // 小地图/生命/时间/得分直接贴画布上边界与左右边界（不遵守抖音小站安全区）
+    const mapX = vp.left + 2;
+    const mapY = vp.top + 2;
+    const left = mapX + RADAR_SIZE + 6;
+    const right = Math.max(left + 240, ctl.pauseCx - 46);
+    const width = right - left, cx = (left + right) / 2;
+    const top = vp.top + 2;
     const rowH = 88;
-    const pauseW = 88;
-    const gap = 10;
-    const contentW = Math.max(220, width - pauseW - gap);
-    const hpW = Math.round(contentW * 0.48);
+    const gap = 6;
+    const contentW = width;
+    const hpW = Math.round(contentW * 0.46);
     const timerW = contentW - hpW - gap;
-    return { safe, vp, band, left, right, width, cx, top, rowH, hpW, timerW, pauseW, gap, xpY: top + 101, bossY: top + 140, mapX, mapY };
+    return { safe, vp, band, left, right, width, cx, top, rowH, hpW, timerW, pauseW: 0, gap, xpY: top + 101, bossY: top + 140, mapX, mapY };
   }
 
   function drawHud(ctx, run) {
@@ -2987,22 +3114,24 @@ export function createScene() {
       drawText(ctx, '拖动摇杆', gx, gy + 88, 21, app.font, C.cream, C.outline, 4.5);
     }
 
-    // 右侧按键群（先画后排，再画大号攻击键；攻击键在选到武器后才出现）
-    const order = ['dash', 'ult', 'roll'];
-    if (run.player.weapons.length > 0) order.push('attack');
+    // 右侧按键群（先画后排，再画大号攻击键；攻击键开局即显示可用）
+    const order = ['dash', 'ult', 'roll', 'attack'];
     for (const id of order) drawActionButton(ctx, ctl.buttons[id], id, run, cds, t);
 
     // 新手引导条：前 20 秒融入式提示（不弹窗、不遮挡战斗）
     const p = run.player;
+    const shotsFired = (run.stats && run.stats.shots) || 0;
     let tip = '';
-    if (p.weapons.length === 0) {
-      tip = run.xp >= run.xpNeed ? '继续捡奶滴，马上就能升级选武器！' : '拖动摇杆移动 · 靠近奶滴自动拾取经验（电脑 WASD/方向键）';
-    } else if ((run.stats && run.stats.shots || 0) === 0) {
+    if (run.time < 6 && shotsFired === 0) {
+      tip = '拖动摇杆移动 · 按住右下攻击键开火（电脑：WASD + 鼠标瞄准）';
+    } else if (shotsFired === 0) {
       tip = '按住右下攻击键开火 · 松开立即停火（电脑：鼠标瞄准 + 按住左键）';
     } else if ((p.comboMax || 0) < 10) {
       tip = '连续命中怪物累积 Combo · 2.5 秒不命中会逐渐清零';
     } else if (!p.rollUnlocked && !p.ultUnlocked) {
-      tip = '升级时选「笑到打滚」或「大笑震波」解锁主动技能';
+      tip = '主动技能改为升级自动解锁：3 级打滚 · 6 级大笑震波';
+    } else if (p.autoModule > 0) {
+      tip = '自动攻击模块：自动普攻，并自动释放自瞄技能';
     } else if ((p.rollUnlocked && p.rollCd <= 0 && !p.comboMaxRollTip) || (p.ultUnlocked && p.ultCd <= 0 && !p.comboMaxUltTip)) {
       tip = '主动技能要手动点：' + (p.rollUnlocked ? '打滚' : '震波') + '突破包围 · 弹射随时保命';
     } else {
@@ -3332,14 +3461,14 @@ export function createScene() {
     pill(ctx, 0, 0, rw, 72, C.yellow, C.outline, 5);
     ctx.fillStyle = 'rgba(255,255,255,0.38)';
     rr(ctx, -rw / 2 + 20, -28, rw - 40, 16, 8); ctx.fill();
-    const firstWeapon = run.player.weapons.length === 0 && !run.firstUpgradeDone;
+    const firstWeapon = !run.firstUpgradeDone && !detail.rareChoice;
     const titleTxt = firstWeapon ? '选择武器！' : (detail.rareChoice ? '稀有强化！' : '升级啦！');
     drawText(ctx, titleTxt, 0, 2, firstWeapon ? 40 : 42, app.font, C.outline, null, 0);
     ctx.restore();
     // 标题旁的小贴纸
     starPath(ctx, L.cx - rw / 2 - 24, L.titleY - 20, 19, 8.5, 5, -Math.PI / 2 + Math.sin(clock * 3) * 0.2); paint(ctx, C.mint, C.outline, 4.5);
     starPath(ctx, L.cx + rw / 2 + 22, L.titleY + 14, 15, 6.5, 4, 0.4 + Math.sin(clock * 3) * 0.2); paint(ctx, C.coral, C.outline, 4.5);
-    const subTxt = firstWeapon ? '第一次升级必选主武器 · 选中后按住攻击键开火' : detail.rareChoice ? 'Boss / 隐藏奖励三选一 · 稀有强化改变战斗方式' : 'Lv.' + run.level + ' 选一张奶蛙贴纸，继续笑翻全场';
+    const subTxt = firstWeapon ? '第一次升级：武器强化 + 副武器 + 通用强化 · 按住右下攻击键开火' : detail.rareChoice ? 'Boss / 隐藏奖励三选一 · 稀有强化改变战斗方式' : 'Lv.' + run.level + ' 选一张奶蛙贴纸，继续笑翻全场';
     drawText(ctx, subTxt, L.cx, L.subY, firstWeapon ? 22 : 24, app.font, C.cream, C.outline, 5.5);
     ctx.restore();
 
@@ -3425,8 +3554,6 @@ export function createScene() {
     drawNaiwa(ctx, m.cx, m.heroY, m.heroS, clock, { mood: 'laugh', laugh: 0.65 + Math.sin(clock * 3) * 0.1, aimX: 0, aimY: 0.2, sparks: false, bob: Math.sin(clock * 2.6) * 2, skin: currentSkin() });
     button(ctx, app, m.resume, '继续战斗', { color: 'yellow', icon: 'play', fontSize: 38 });
     button(ctx, app, m.restart, '重新开始', { color: 'mint', icon: 'star', fontSize: 34 });
-    const autoOn = !(app.store && app.store.autoFire === false);
-    button(ctx, app, m.auto, '自动攻击模块：' + (autoOn ? '开' : '关'), { color: autoOn ? 'mint' : 'cream', icon: 'guard', fontSize: 27, minFontSize: 20 });
 
     // 音量调节行：[-] [音量 70%] [+]
     const boxW = Math.min(360, Math.max(230, m.panelW - 46));
@@ -3646,25 +3773,25 @@ export function createScene() {
     const unlockedList = Array.isArray(store.unlockedSkins) ? store.unlockedSkins : ['classic'];
     ctx.fillStyle = 'rgba(43,33,64,0.78)';
     ctx.fillRect(-260, -360, 1240, 2300);
-    panel(ctx, L.px, L.py, L.panelW, L.panelH, { r: 34, lw: 7 });
+    panel(ctx, L.px, L.py, L.panelW, L.panelH, { r: 30, lw: 4 });
     // 标题
     ctx.save();
     ctx.translate(L.cx, L.titleY);
     ctx.rotate(-0.02 + Math.sin(t * 2.2) * 0.012);
     drawText(ctx, '奶氏图鉴', 0, 0, 38, app.font, C.outline, null, 0);
-    starPath(ctx, -122, 0, 15, 6.5, 5, -Math.PI / 2 + Math.sin(t * 3) * 0.2);
-    paint(ctx, C.yellow, C.outline, 4);
-    starPath(ctx, 122, 0, 12, 5, 4, 0.4 + Math.sin(t * 3) * 0.2);
-    paint(ctx, C.mint, C.outline, 4);
+    starPath(ctx, -122, 0, 14, 6, 5, -Math.PI / 2 + Math.sin(t * 3) * 0.2);
+    paint(ctx, C.yellow, '#4A3A66', 2.4);
+    starPath(ctx, 122, 0, 11, 4.6, 4, 0.4 + Math.sin(t * 3) * 0.2);
+    paint(ctx, C.mint, '#4A3A66', 2.4);
     ctx.restore();
-    // 标签页
+    // 标签页（更轻的边框）
     for (const tab of L.tabs) {
       const active = tab.index === L.tab;
-      rr(ctx, tab.x, tab.y, tab.w, tab.h, 20);
-      paint(ctx, active ? C.yellow : '#E9DEC8', C.outline, active ? 5.5 : 4);
+      rr(ctx, tab.x, tab.y, tab.w, tab.h, 16);
+      paint(ctx, active ? C.yellow : '#EFE6D4', active ? '#4A3A66' : '#B9AAC4', active ? 2.8 : 2);
       if (active) {
         ctx.fillStyle = 'rgba(255,255,255,0.42)';
-        rr(ctx, tab.x + 10, tab.y + 7, tab.w - 20, 14, 7); ctx.fill();
+        rr(ctx, tab.x + 10, tab.y + 7, tab.w - 20, 13, 6); ctx.fill();
       }
       drawText(ctx, tab.label, tab.x + tab.w / 2, tab.y + tab.h / 2 + 1, 24, app.font, active ? C.outline : '#6B5A85', null, 0);
     }
@@ -3677,54 +3804,55 @@ export function createScene() {
         const unlocked = unlockedList.indexOf(skin.id) !== -1;
         const selected = store.skin === skin.id && unlocked;
         const cxo = card.x + card.w / 2, cyo = card.y + card.h / 2;
-        rr(ctx, card.x, card.y, card.w, card.h, 22);
-        paint(ctx, unlocked ? mixHex(skin.color, '#FFF7E3', 0.66) : '#E9E0D4', C.outline, 4.5);
+        rr(ctx, card.x, card.y, card.w, card.h, 18);
+        paint(ctx, unlocked ? mixHex(skin.color, '#FFF7E3', 0.76) : '#EFE8DC', '#4A3A66', 2.4);
         if (selected) {
-          rr(ctx, card.x - 4, card.y - 4, card.w + 8, card.h + 8, 25);
-          paint(ctx, null, C.yellow, 6);
+          rr(ctx, card.x - 3, card.y - 3, card.w + 6, card.h + 6, 21);
+          paint(ctx, null, C.yellow, 3.2);
         }
-        // 预览台
-        const pvx = card.x + card.w * 0.21;
-        const pvy = card.y + card.h * 0.60;
-        ellipsePath(ctx, pvx, pvy + card.h * 0.17, card.w * 0.2, card.h * 0.06);
-        paint(ctx, mixHex(skin.color, '#FFF7E3', 0.3), C.outline, 3.5);
-        const ns = Math.min(card.h / 310, card.w / 430, 0.68);
+        // 角色预览（更大占比，柔和接触阴影替代厚重底座，按翅膀/耳朵展开宽度控制比例避免溢出卡片）
+        const pvx = card.x + card.w * 0.28;
+        const pvy = card.y + card.h * 0.57;
+        ellipsePath(ctx, pvx, pvy + card.h * 0.21, card.w * 0.16, card.h * 0.032);
+        ctx.fillStyle = 'rgba(58,44,86,0.12)'; ctx.fill();
+        const ns = Math.min(card.h / 270, card.w / 400, (card.w * 0.28 - 6) / 105, 0.68);
         ctx.save();
-        if (!unlocked) ctx.globalAlpha = 0.26;
-        drawNaiwa(ctx, pvx, pvy - card.h * 0.04, ns, t + card.index, {
+        if (!unlocked) ctx.globalAlpha = 0.24;
+        drawNaiwa(ctx, pvx, pvy - card.h * 0.02, ns, t + card.index, {
           mood: selected ? 'joy' : 'idle', laugh: selected ? 0.7 : 0.15,
           aimX: 0.25, aimY: 0.2, sparks: selected, bob: Math.sin(t * 2.2 + card.index) * 1.5,
           shadow: false, skin: skin.id,
         });
         ctx.restore();
         if (!unlocked) {
-          circlePath(ctx, pvx, pvy - card.h * 0.06, 21);
-          paint(ctx, '#7A6A86', C.outline, 4);
-          drawText(ctx, '锁', pvx, pvy - card.h * 0.055, 20, app.font, C.cream, null, 0);
+          circlePath(ctx, pvx, pvy - card.h * 0.06, 18);
+          paint(ctx, '#8A7A96', '#4A3A66', 2.2);
+          drawText(ctx, '锁', pvx, pvy - card.h * 0.055, 17, app.font, C.cream, null, 0);
         }
-        // 文案
-        const tx = card.x + card.w * 0.41;
-        const tw = card.w * 0.55;
+        // 文案（统一高度，留白更充足）
+        const tx = card.x + card.w * 0.42;
+        const tw = card.w * 0.54;
         ctx.fillStyle = unlocked ? C.outline : '#7A6A86';
-        app.drawFittedText(ctx, skin.name, tx, card.y + card.h * 0.16, tw, 30, {
+        app.drawFittedText(ctx, skin.name, tx, card.y + card.h * 0.15, tw, 30, {
           fontSize: 22, minFontSize: 16, fontFamily: app.font, maxLines: 1, textAlign: 'left',
         });
         if (unlocked) {
           ctx.fillStyle = '#6B5A85';
-          app.drawFittedText(ctx, skin.tag, tx, card.y + card.h * 0.28, tw, 18, {
+          app.drawFittedText(ctx, skin.tag, tx, card.y + card.h * 0.26, tw, 18, {
             fontSize: 15, minFontSize: 11, fontFamily: app.font, maxLines: 1, textAlign: 'left',
           });
         }
         ctx.fillStyle = unlocked ? C.outlineSoft : '#8B7D96';
-        app.drawFittedText(ctx, unlocked ? skin.desc : skin.unlockText, tx, card.y + card.h * 0.46, tw, Math.max(30, card.h * 0.28), {
-          fontSize: 16, minFontSize: 11, fontFamily: app.font, lineHeight: 1.12, maxLines: 2, textAlign: 'left',
+        app.drawFittedText(ctx, unlocked ? skin.desc : skin.unlockText, tx, card.y + card.h * 0.42, tw, Math.max(32, card.h * 0.3), {
+          fontSize: 15, minFontSize: 11, fontFamily: app.font, lineHeight: 1.12, maxLines: 3, textAlign: 'left',
         });
         if (unlocked) {
           const label = selected ? '出战中' : '点击选为出战';
-          pill(ctx, tx + Math.min(tw, 126) / 2, card.y + card.h * 0.83, Math.min(tw, 126), 28, selected ? C.yellow : C.cream, C.outline, 3.5);
-          drawText(ctx, label, tx + Math.min(tw, 126) / 2, card.y + card.h * 0.83 + 1, 15, app.font, C.outline, null, 0);
+          const bw = Math.min(tw, 124);
+          pill(ctx, tx + bw / 2, card.y + card.h * 0.84, bw, 26, selected ? C.yellow : C.cream, '#4A3A66', 2.2);
+          drawText(ctx, label, tx + bw / 2, card.y + card.h * 0.84 + 1, 15, app.font, C.outline, null, 0);
         } else {
-          drawText(ctx, '未解锁', tx + 34, card.y + card.h * 0.84, 18, app.font, C.coralDark, null, 0);
+          drawText(ctx, '未解锁', tx + 34, card.y + card.h * 0.85, 18, app.font, C.coralDark, null, 0);
         }
       }
     } else if (L.tab === 1) {
@@ -3732,37 +3860,49 @@ export function createScene() {
       for (const card of L.cards) {
         const def = CODEX_ENEMIES[card.index];
         if (!def) continue;
-        rr(ctx, card.x, card.y, card.w, card.h, 22);
-        paint(ctx, mixHex(def.color, '#FFF7E3', 0.72), C.outline, 4.5);
-        const ex = card.x + card.w * 0.25;
-        const ey = card.y + card.h * 0.52;
-        ellipsePath(ctx, ex, ey + card.h * 0.22, card.w * 0.16, card.h * 0.06);
-        paint(ctx, mixHex(def.color, '#FFF7E3', 0.38), C.outline, 3);
+        rr(ctx, card.x, card.y, card.w, card.h, 18);
+        paint(ctx, mixHex(def.color, '#FFF7E3', 0.80), '#4A3A66', 2.4);
+        const ex = card.x + card.w * 0.24;
+        const ey = card.y + card.h * 0.47;
+        // 按各角色实际展开宽度控制头像比例，确保大翅膀/大尾巴/长刀盾不溢出卡片
+        const extMap = { bigfish: 1.35, bananacat: 1.05, kangaroo: 1.55, alien: 1.05, stickman: 1.15, shielddog: 1.55, sharkshoe: 1.75, hunter: 1.6, naidan: 1.25, naitianshi: 1.9, naigema: 1.5 };
+        const ext = extMap[def.type] || 1.3;
+        const maxR = Math.min(card.w * 0.24 - 8, card.h * 0.34);
+        const er = Math.min(def.r * 1.45, card.h * 0.31, maxR / ext);
+        ellipsePath(ctx, ex, ey + er * 1.15, er * 1.15, er * 0.34);
+        ctx.fillStyle = 'rgba(58,44,86,0.12)'; ctx.fill();
         const fake = {
-          type: def.type, x: ex, y: ey, r: Math.min(def.r, card.h * 0.19), anim: t * 1.6 + card.index,
+          type: def.type, x: ex, y: ey, r: er, anim: t * 1.6 + card.index,
           phase: card.index * 0.9, faceX: 0.45, faceY: 0.15, hitFlash: 0, squashT: 0, spawnPop: 0,
           action: null, mode: 'idle', affixes: [], enraged: false, elite: false,
           boss: def.type === 'naidan' || def.type === 'naitianshi' || def.type === 'naigema',
           clone: false, cloneT: 0, dead: false, castT: 0, fuseT: 0, fuseMax: 0, aiming: false, aimT: 0, aimDur: 0, aimAngle: 0,
+          act: null, entranceT: 0, vulnerableT: 0, guardFlash: 0, landT: 0, knockTimer: 0, jumpH: 0, tx: 0, ty: 0, eatTimer: 0,
         };
         drawEnemy(ctx, fake, t);
-        const tx = card.x + card.w * 0.46;
-        const tw = card.w * 0.51;
+        // 本体标识放在独立 UI 图层，不画进角色原画
+        if (def.type === 'naidan') {
+          pill(ctx, card.x + 36, card.y + 18, 50, 22, '#FFF3C4', '#4A3A66', 1.8);
+          drawText(ctx, '本体', card.x + 36, card.y + 19, 13, app.font, C.outline, null, 0);
+        }
+        const tx = card.x + card.w * 0.44;
+        const tw = card.w * 0.53;
         ctx.fillStyle = C.outline;
-        app.drawFittedText(ctx, def.name, tx, card.y + card.h * 0.18, tw, 28, {
-          fontSize: 20, minFontSize: 13, fontFamily: app.font, maxLines: 1, textAlign: 'left',
+        app.drawFittedText(ctx, def.name, tx, card.y + card.h * 0.15, tw, 28, {
+          fontSize: 21, minFontSize: 13, fontFamily: app.font, maxLines: 1, textAlign: 'left',
         });
         ctx.fillStyle = C.outlineSoft;
-        app.drawFittedText(ctx, def.desc, tx, card.y + card.h * 0.52, tw, Math.max(34, card.h * 0.52), {
-          fontSize: 14, minFontSize: 9, fontFamily: app.font, lineHeight: 1.1, maxLines: 4, textAlign: 'left',
+        app.drawFittedText(ctx, def.desc, tx, card.y + card.h * 0.35, tw, Math.max(34, card.h * 0.42), {
+          fontSize: 13.5, minFontSize: 9, fontFamily: app.font, lineHeight: 1.12, maxLines: 4, textAlign: 'left',
         });
         // 怪物击杀统计（云存档 / 本地统计）
         const kc = (store.killStats && store.killStats[def.type]) || 0;
         const kTxt = '击杀 ' + kc;
         ctx.font = '13px ' + app.font;
         const kw = Math.max(54, ctx.measureText(kTxt).width + 18);
-        pill(ctx, card.x + kw / 2 + 12, card.y + card.h - 20, kw, 24, '#FFF7E3', C.outline, 3);
-        drawText(ctx, kTxt, card.x + kw / 2 + 12, card.y + card.h - 19, 14, app.font, C.outline, null, 0);
+        const kx = card.x + card.w - 12 - kw / 2;
+        pill(ctx, kx, card.y + card.h - 18, kw, 22, '#FFF7E3', '#4A3A66', 2);
+        drawText(ctx, kTxt, kx, card.y + card.h - 17, 13, app.font, C.outline, null, 0);
       }
     } else if (L.tab === 2) {
       // 精英怪词缀图鉴
@@ -4174,7 +4314,7 @@ export function createScene() {
           const dm = Math.hypot(dxm, dym);
           if (dm > 6) { aimActive = true; aimX = dxm / dm; aimY = dym / dm; }
         }
-        stepGame(run, dt, { mx: mxIn, my: myIn, fire: fireNow, aimActive: aimActive, aimX: aimX, aimY: aimY });
+        stepGame(run, dt, { mx: mxIn, my: myIn, fire: fireNow, autoEnabled: true, aimActive: aimActive, aimX: aimX, aimY: aimY });
         const p2 = run.player;
         if (p2.moving && !wasMoving) fx.stopBounce = 0;
         if (!p2.moving && wasMoving) fx.stopBounce = 0.36;

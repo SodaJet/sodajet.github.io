@@ -2,7 +2,8 @@
 // 坐标单位为 720×1560 设计像素；无限世界按 640 区块确定性生成，摄像机与渲染在场景层。
 //
 // V2.2 战斗体系：
-//   - 开局没有自动攻击，第一次升级必出三把手动武器（奶泡手枪/三连奶泡/回旋奶泡/粘液喷罐/弹射奶泡）
+//   - 开局自带基础武器「奶泡手枪」，攻击键直接可用；第一次升级必出武器强化/副武器三选一
+//   - 自动攻击仅作为升级强化「自动攻击模块」获得，不是默认能力
 //   - 最多主副两把武器，各自升级并在 4 级后可进化；按住开火、松开立即停火
 //   - 三个主动技能：奶泡弹射（初始）/ 笑到打滚（升级解锁）/ 大笑震波（升级解锁）
 //   - Combo（手动命中连击）与 Heat（连续击杀热度）完全独立；世界坐标风暴、热梗怪、精英词缀、三奶氏 Boss
@@ -275,6 +276,16 @@ export const UPGRADES = [
     apply(p) { p.resonanceLevel += 1; },
   },
   {
+    id: 'bouncy', name: '弹簧鞋', color: '#8ADFFF', accent: '#4FB6FF', icon: 'belly', max: 3, tag: 'bouncy',
+    desc: '移速 +10%，奶泡弹射冷却 -18%，走位更灵活',
+    apply(p) { p.speed *= 1.10; p.dashCdMul *= 0.82; },
+  },
+  {
+    id: 'lucky', name: '幸运星', color: '#FFE66B', accent: '#FF9B4A', icon: 'magnet', max: 3, tag: 'lucky',
+    desc: (lv) => '击杀有 ' + (lv * 18) + '% 概率额外掉落经验糖',
+    apply(p) { p.luckyLevel += 1; },
+  },
+  {
     id: 'magnet', name: '幸运奶糖', color: '#FFB347', accent: '#FF8A2A', icon: 'magnet', max: 3, tag: 'magnet',
     desc: '拾取范围 +30%，经验获取 +12%',
     apply(p) { p.magnet *= 1.30; p.xpMult *= 1.12; },
@@ -303,14 +314,16 @@ const AUTO_UPGRADES = [
 ];
 
 // ---------------- 敌人定义 ----------------
+// 常见怪（木棍人 / 耐克鲨鱼 / 香蕉猫 / 肥嘟嘟袋鼠）数量多、更脆皮好清；
+// 外星人与大肥鱼是中级怪：体型更大、血量更厚、伤害更高、刷新更少。
 export const ENEMY_DEFS = {
-  bigfish: { r: 34, hp: 46, speed: 62, dmg: 10, xp: 2, score: 18, name: '大肥鱼' },
-  bananacat: { r: 24, hp: 26, speed: 150, dmg: 8, xp: 2, score: 20, name: '香蕉猫' },
-  kangaroo: { r: 34, hp: 62, speed: 86, dmg: 13, xp: 3, score: 32, name: '粉嘟嘟袋鼠' },
-  alien: { r: 26, hp: 38, speed: 72, dmg: 8, xp: 3, score: 30, name: '外星人你已急哭' },
-  stickman: { r: 22, hp: 20, speed: 175, dmg: 9, xp: 2, score: 22, name: '木棍人' },
-  shielddog: { r: 32, hp: 78, speed: 78, dmg: 11, xp: 3, score: 36, name: '刀盾狗' },
-  sharkshoe: { r: 34, hp: 54, speed: 120, dmg: 14, xp: 3, score: 38, name: '耐克鲨鱼' },
+  bigfish: { r: 52, hp: 120, speed: 52, dmg: 17, xp: 5, score: 42, name: '大肥鱼', tier: 'mid' },
+  bananacat: { r: 25, hp: 22, speed: 132, dmg: 6, xp: 2, score: 20, name: '香蕉猫', tier: 'common' },
+  kangaroo: { r: 36, hp: 46, speed: 82, dmg: 11, xp: 3, score: 32, name: '肥嘟嘟袋鼠', tier: 'common' },
+  alien: { r: 44, hp: 110, speed: 64, dmg: 16, xp: 6, score: 54, name: '外星人你已急哭', tier: 'mid' },
+  stickman: { r: 34, hp: 36, speed: 78, dmg: 9, xp: 3, score: 28, name: '木棍人', tier: 'common' },
+  shielddog: { r: 34, hp: 88, speed: 76, dmg: 12, xp: 3, score: 36, name: '刀盾狗', tier: 'guard' },
+  sharkshoe: { r: 36, hp: 40, speed: 126, dmg: 11, xp: 3, score: 38, name: '耐克鲨鱼', tier: 'common' },
   hunter: { r: 34, hp: 130, speed: 152, dmg: 15, xp: 6, score: 180, name: '你已急哭猎手', noElite: true },
   mini: { r: 15, hp: 10, speed: 175, dmg: 6, xp: 1, score: 8, name: '分裂小怪', noElite: true },
   naidan: { r: 66, hp: 1500, speed: 84, dmg: 16, xp: 0, score: 2500, boss: true, name: '奶蛋' },
@@ -323,16 +336,19 @@ export const BOSS_ORDER = ['naidan', 'naitianshi', 'naigema'];
 export const BOSS_NAMES = { naidan: '奶蛋', naitianshi: '奶天使', naigema: '奶格玛' };
 
 // 敌人解锁节奏（不是关卡，游戏始终无尽）
+// 四种常见脆皮怪（香蕉猫/木棍人/袋鼠/耐克鲨鱼）尽早登场并占刷新大头；
+// 中级怪（大肥鱼/外星人）较少出现，刀盾狗保持中等偏少。
 export function unlockedEnemies(t) {
-  const list = ['bigfish', 'bananacat'];
-  if (t >= 30) list.push('kangaroo');
-  if (t >= 60) list.push('alien', 'stickman');
-  if (t >= 120) list.push('shielddog', 'sharkshoe');
+  const list = ['bigfish', 'bananacat', 'stickman'];
+  if (t >= 30) list.push('kangaroo', 'sharkshoe');
+  if (t >= 60) list.push('alien');
+  if (t >= 120) list.push('shielddog');
   return list;
 }
 
 export function xpNeedFor(level) {
-  return Math.round(4.2 + level * 1.8 + level * level * 0.22);
+  // 1→2 级保持 7 点经验（开局爽快），从第 3 级起需求加速上涨，中后期升级明显变慢
+  return Math.round(4.2 + level * 2.0 + Math.pow(level, 1.98) * 0.52);
 }
 
 function mulberry32(seed) {
@@ -395,7 +411,8 @@ function makePlayer() {
     // 自动攻击模块（稀有强化，默认没有）
     autoModule: 0, autoRange: 460, autoRate: 1, autoDmg: 1, autoElite: false, autoCd: 1.2,
     // 三个主动技能
-    dashCd: 0, dashT: 0, dashSpeed: BASE.dashSpeed, dashDirX: 0, dashDirY: 1, dashHitIds: [],
+    dashCd: 0, dashCdMul: 1, dashT: 0, dashSpeed: BASE.dashSpeed, dashDirX: 0, dashDirY: 1, dashHitIds: [],
+    luckyLevel: 0,
     rollUnlocked: false, rollCd: 0, rollT: 0, rollWaveTimer: 0, rollWavesLeft: 0, rollDirX: 0, rollDirY: 1,
     ultUnlocked: false, ultCd: 0, ultChargeT: 0, ultChargeDur: BASE.ultCharge, ultRecoverT: 0,
     // 兼容旧绘制分支（不激活）
@@ -882,12 +899,14 @@ export function createRun(opts = {}) {
   }
   // 规则直接作用到初始数值
   const p = state.player;
+  // 开局自带基础手动武器「奶泡手枪」：攻击键从开局就可用，自动攻击仍需升级选择「自动攻击模块」
+  p.weapons.push({ id: 'pistol', level: 1, evo: false, cd: 0 });
   if (state.ruleMap.glassCannon) { p.maxHp = Math.round(p.maxHp * 0.75); p.hp = p.maxHp; }
   if (state.ruleMap.comboFrenzy) p.comboFrenzy = true;
   syncChunks(state, true);
   markExplored(state, p.x, p.y);
 
-  // 开局经验补给：保证 10~20 秒内触发第一次升级（第一次必出武器三选一）；多放一颗给走位留容错
+  // 开局经验补给：保证 10~20 秒内触发第一次升级（第一次必出武器强化/副武器三选一）；多放一颗给走位留容错
   const angles = [-1.45, -0.6, 0.25, 1.15, 2.2, 3.35, -2.55];
   for (let i = 0; i < angles.length; i++) {
     const a = angles[i];
@@ -960,7 +979,7 @@ function makeSkillCard(skill) {
 
 function makeAutoModuleCard() {
   return {
-    id: 'auto_module', name: '自动攻击模块', desc: '稀有：自动攻击附近敌人（射速慢、伤害低、Combo 收益减半），可在暂停中关闭', color: '#BFF3FF', accent: '#58B7FF', icon: 'guard',
+    id: 'auto_module', name: '自动攻击模块', desc: '升级强化：选中后自动开火，无需按住攻击键，优先打附近敌人（射速稍慢、伤害较低、Combo 收益减半）', color: '#BFF3FF', accent: '#58B7FF', icon: 'guard',
     level: 0, nextLevel: 1, max: 1, repeatable: false, kind: 'auto', tag: 'auto_module',
   };
 }
@@ -976,13 +995,35 @@ function shuffle(arr, rng) {
 export function rollUpgradeChoices(state, count = 3) {
   const p = state.player;
   const rng = state.rng;
-  // 第一次升级：必定三选一武器（不出现任何被动/技能）
-  if (p.weapons.length === 0 && !state.firstUpgradeDone) {
-    const ids = shuffle(WEAPON_ORDER.slice(), rng).slice(0, 3);
-    return ids.map((id) => {
-      const def = WEAPONS[id];
-      return makeWeaponCard(def, 'weapon', 0, 1, def.desc + '（解锁主武器后出现攻击按钮）', 'weapon_' + id);
-    });
+  // 第一次升级：当前主武器强化/进化 + 1 把随机副武器 + 1 个通用强化，避免三张全是武器
+  if (!state.firstUpgradeDone) {
+    const firstCards = [];
+    const owned = p.weapons[0];
+    if (owned && WEAPONS[owned.id]) {
+      const def = WEAPONS[owned.id];
+      if (owned.evo) {
+        // 已有进化武器时不重复给进化卡，直接补副武器
+      } else if (owned.level >= 4) {
+        firstCards.push(makeWeaponCard(def, 'evolve', 4, 5, '进化：' + def.evoDesc, 'evo_' + owned.id));
+      } else {
+        firstCards.push(makeWeaponCard(def, 'weaponUp', owned.level, owned.level + 1, 'Lv.' + owned.level + ' → ' + (owned.level + 1) + '：' + weaponLevelDesc(owned.id, owned.level + 1), 'wup_' + owned.id));
+      }
+    }
+    const ownedIds = p.weapons.map((w) => w.id);
+    const freshIds = shuffle(WEAPON_ORDER.filter((id) => ownedIds.indexOf(id) === -1), rng);
+    if (freshIds.length && firstCards.length < 2) {
+      const def = WEAPONS[freshIds[0]];
+      firstCards.push(makeWeaponCard(def, 'weapon', 0, 1, def.desc + '（副武器：与主武器同时开火）', 'weapon_' + freshIds[0]));
+    }
+    // 第三张给通用强化（前期简单直接提升战力）
+    const support = [];
+    for (const def of UPGRADES) {
+      const lv = state.upgrades[def.id] || 0;
+      if (lv < def.max) support.push(makeStaticCard(def, state));
+    }
+    shuffle(support, rng);
+    if (support.length) firstCards.push(support[0]);
+    return firstCards.slice(0, count);
   }
   const rareMode = (state.pendingRare || 0) > 0;
   const cards = [];
@@ -1008,18 +1049,21 @@ export function rollUpgradeChoices(state, count = 3) {
       pushCard(makeWeaponCard(def, 'weapon', 0, 1, def.desc + '（副武器）', 'new_weapon'));
     }
   }
-  // 主动技能解锁
-  if (!p.rollUnlocked) pushCard(makeSkillCard('roll'));
-  if (!p.ultUnlocked) pushCard(makeSkillCard('ult'));
+  // 主动技能改为升级自动解锁（3 级打滚 / 6 级震波），不再出现在升级三选一里
   // 自动攻击模块：稀有，不是每局必出
   if (p.autoModule <= 0) {
     if (rareMode || (state.level >= 2 && rng() < 0.28)) pushCard(makeAutoModuleCard());
   } else {
+    // 自动锁定强化最多随机出 1 张，避免挤占武器与趣味增益的卡位
+    const autoPool = [];
     for (const def of AUTO_UPGRADES) {
       const lv = state.upgrades[def.id] || 0;
       if (lv >= def.max) continue;
       const desc = typeof def.desc === 'function' ? def.desc(lv + 1) : def.desc;
-      pushCard({ id: def.id, name: def.name, desc: desc, color: def.color, accent: def.accent, icon: def.icon, level: lv, nextLevel: lv + 1, max: def.max, repeatable: false, kind: 'auto', tag: def.tag });
+      autoPool.push({ id: def.id, name: def.name, desc: desc, color: def.color, accent: def.accent, icon: def.icon, level: lv, nextLevel: lv + 1, max: def.max, repeatable: false, kind: 'auto', tag: def.tag });
+    }
+    if (autoPool.length && (rareMode || rng() < 0.32)) {
+      pushCard(autoPool[Math.floor(rng() * autoPool.length)]);
     }
   }
   // 通用被动
@@ -1027,9 +1071,10 @@ export function rollUpgradeChoices(state, count = 3) {
     const lv = state.upgrades[def.id] || 0;
     if (lv < def.max) pushCard(makeStaticCard(def, state));
   }
+  const isWeaponish = (c) => c.kind === 'evolve' || c.kind === 'weaponUp' || c.kind === 'weapon';
   let picked = [];
   if (rareMode) {
-    // 稀有池：优先进化、武器升级、技能解锁、自动模块与核心强化
+    // 稀有池：优先进化、技能解锁、自动模块与核心强化；同样最多 1 张武器卡
     const priority = ['evolve', 'weaponUp', 'skill', 'auto', 'passive'];
     const rarePool = cards.filter((c) => c.kind !== 'weapon');
     shuffle(rarePool, rng);
@@ -1039,31 +1084,47 @@ export function rollUpgradeChoices(state, count = 3) {
       const wb = b.kind === 'evolve' ? 0 : b.kind === 'auto' ? 1 : 2;
       return wa - wb || pa - pb;
     });
+    let rareWeapon = 0;
     for (const c of rarePool) {
       if (picked.length >= count) break;
       if (picked.some((x) => x.tag === c.tag)) continue;
+      if (isWeaponish(c)) {
+        if (rareWeapon >= 1) continue;
+        rareWeapon += 1;
+      }
       picked.push(c);
     }
   } else {
-    // 武器达到 Lv4 后，本局下一次升级必定出现进化卡
-    for (const c of cards) {
-      if (c.kind === 'evolve' && picked.length < count) picked.push(c);
+    // 武器卡（升级/进化/新副武器）每次最多出 1 张，避免三选一全是武器；
+    // 概率随等级逐渐降低：前期稍高、后期以通用强化与技能为主
+    const weaponCards = cards.filter(isWeaponish);
+    const otherPool = shuffle(cards.filter((c) => !isWeaponish(c)), rng);
+    // 仅「自动攻击模块」本身优先占一个卡位，保证它能被选到；后续自动锁定强化不抢卡位
+    otherPool.sort((a, b) => (a.kind === 'auto' && a.id === 'auto_module' ? 0 : 1) - (b.kind === 'auto' && b.id === 'auto_module' ? 0 : 1));
+    const evolveCard = weaponCards.find((c) => c.kind === 'evolve');
+    let weaponPick = null;
+    if (evolveCard) {
+      weaponPick = evolveCard; // 武器 Lv4 后优先出进化卡
+    } else if (weaponCards.length) {
+      // 每次最多 1 张武器卡，但保持稳定出现，让武器与趣味增益都有得选
+      const chance = state.level <= 2 ? 0.75 : state.level <= 5 ? 0.60 : state.level <= 10 ? 0.50 : 0.42;
+      if (rng() < chance) {
+        const upCards = weaponCards.filter((c) => c.kind === 'weaponUp');
+        const newCards = weaponCards.filter((c) => c.kind === 'weapon');
+        if (upCards.length && (rng() < 0.78 || !newCards.length)) weaponPick = upCards[Math.floor(rng() * upCards.length)];
+        else if (newCards.length) weaponPick = newCards[0];
+        else weaponPick = upCards[Math.floor(rng() * upCards.length)];
+      }
     }
-    shuffle(cards, rng);
+    if (weaponPick) picked.push(weaponPick);
     const used = {};
     for (const c of picked) used[c.tag] = true;
-    for (const c of cards) {
+    for (const c of otherPool) {
       if (picked.length >= count) break;
       if (used[c.tag]) continue;
-      // 副武器卡最多 1 张，避免三选一全是新武器
-      if (c.tag === 'new_weapon') {
-        const hasNew = picked.some((x) => x.tag === 'new_weapon');
-        if (hasNew) continue;
-      }
       picked.push(c); used[c.tag] = true;
     }
-    // 补齐：允许重复 tag 的不同卡
-    for (const c of cards) {
+    for (const c of otherPool) {
       if (picked.length >= count) break;
       if (picked.indexOf(c) === -1) picked.push(c);
     }
@@ -1119,7 +1180,7 @@ export function applyUpgrade(state, id) {
     state.events.push({ type: 'skillUnlock', skill: 'ult', name: name });
   } else if (id === 'auto_module') {
     if (p.autoModule > 0) return false;
-    p.autoModule = 1; p.autoCd = 1.0; lv = 1; name = '自动攻击模块'; kind = 'auto';
+    p.autoModule = 1; p.autoCd = 0.2; lv = 1; name = '自动攻击模块'; kind = 'auto';
     state.upgrades[id] = 1;
   } else if (AUTO_BY_ID[id]) {
     const def = AUTO_BY_ID[id];
@@ -1142,6 +1203,7 @@ export function applyUpgrade(state, id) {
     lv = cur + 1; name = def.name; kind = 'passive';
     state.upgrades[def.id] = lv;
     state.events.push({ type: 'upgrade', id: def.id, name: def.name, level: lv, kind: kind });
+    autoUnlockSkills(state);
     consumePendingChoice(state);
     return true;
   }
@@ -1150,6 +1212,8 @@ export function applyUpgrade(state, id) {
     p.hp = Math.min(p.maxHp, p.hp + 6);
   }
   state.events.push({ type: 'upgrade', id: id, name: name, level: lv, kind: kind });
+  state.firstUpgradeDone = true;
+  autoUnlockSkills(state);
   consumePendingChoice(state);
   return true;
 }
@@ -1199,6 +1263,9 @@ export function spawnEnemy(state, type, x, y, opts = {}) {
   const smallMul = opts.small ? 0.62 : 1;
   let maxHp = Math.round(def.hp * hpMul * (opts.small ? 0.35 : 1));
   if (opts.elite && !def.noElite) maxHp = Math.round(maxHp * 1.65);
+  const pInit = state.player;
+  const fdx0 = pInit ? pInit.x - x : 0, fdy0 = pInit ? pInit.y - y : 1;
+  const fl0 = Math.hypot(fdx0, fdy0) || 1;
   const e = {
     id: state.nextId++, type, x, y, r: def.r * smallMul, hp: maxHp, maxHp: maxHp,
     speed: def.speed * (isBoss ? 1 : scaleSpeed(state)) * (opts.elite ? 1.06 : 1) * (opts.small ? 1.18 : 1),
@@ -1209,13 +1276,15 @@ export function spawnEnemy(state, type, x, y, opts = {}) {
     hitFlash: 0, squashT: 0, orbitHitCd: 0, kx: 0, ky: 0, castT: 0,
     mode: 'idle', modeT: 0, modeDur: 0, cd: 0.8 + state.rng() * 1.4, aimAngle: 0, tx: x, ty: y,
     shootTimer: 1.2 + state.rng() * 1.2, touchCd: 0, dead: false,
-    enraged: false, faceX: 0, faceY: 1, spawnPop: opts.pop === false ? 0 : 0.25,
+    enraged: false, faceX: fdx0 / fl0, faceY: fdy0 / fl0, spawnPop: opts.pop === false ? 0 : 0.25,
     slowT: 0, slowMul: 1, burnT: 0, burnDps: 0, burnTickT: 0, sprayT: 0, sprayDps: 0, boostT: 0,
     blessed: false, blessT: 0, summon: !!opts.summon, summoned: !!opts.summoned,
     small: !!opts.small, clone: !!opts.clone, invulnT: 0, entranceT: 0, blinkT: 3 + state.rng() * 3,
     orbitAng: state.rng() * Math.PI * 2, orbitDir: state.rng() < 0.5 ? -1 : 1,
     act: null, bossT: 0, jumpH: 0, vulnerableT: 0, guardFlash: 0, cloneT: opts.clone ? 6.5 : 0,
-    noSplit: !!opts.noSplit,
+    noSplit: !!opts.noSplit, eatTimer: 2.4,
+    knockLeft: 0, knockIndex: 0, knockTimer: 0, dashLeft: 0, trailT: 0, landT: 0,
+    cryLeft: 0, cryTimer: 0, bashHit: false,
   };
   if (e.elite) {
     const pool = AFFIXES.map((a) => a.id);
@@ -1295,6 +1364,17 @@ function actuallySpawnBoss(state, warn) {
   else state.nextBossAt = state.time + BOSS_INTERVAL;
 }
 
+// 刷新权重：常见脆皮怪大量出现，中级怪（外星人/大肥鱼）较少出现，刀盾狗保持中等偏少
+const ENEMY_SPAWN_WEIGHT = {
+  stickman: 3.6,
+  sharkshoe: 3.4,
+  bananacat: 3.6,
+  kangaroo: 3.0,
+  alien: 0.6,
+  bigfish: 0.55,
+  shielddog: 0.9,
+};
+
 function randomWaveEnemy(state) {
   const t = state.time;
   const biome = state.biome || 0;
@@ -1303,10 +1383,10 @@ function randomWaveEnemy(state) {
   const weights = [];
   let total = 0;
   for (const type of list) {
-    let w = 1;
-    if (type === prefer) w += 0.9;
-    if (type === 'bigfish' || type === 'bananacat') w += 0.3;
-    if (t >= 180 && (type === 'shielddog' || type === 'sharkshoe' || type === 'alien')) w += 0.35;
+    const base = ENEMY_SPAWN_WEIGHT[type] || 1;
+    let w = base;
+    // 生态偏好只做小幅倾斜，不改变“常见怪多、中级怪少”的整体分布
+    if (type === prefer) w += base * 0.25;
     weights.push([type, w]); total += w;
   }
   let acc = state.rng() * total;
@@ -1564,7 +1644,7 @@ function updateHazards(state, dt) {
                 e.slowMul = Math.min(e.slowMul || 1, 0.65);
               }
             }
-          } else if (dist2(p.x, p.y, h.x, h.y) <= h.r * h.r) {
+          } else if (!h.friendly && h.dps > 0 && dist2(p.x, p.y, h.x, h.y) <= h.r * h.r) {
             damagePlayer(state, h.dps * 0.55 * scaleDmg(state), h.x, h.y);
           }
         }
@@ -1612,12 +1692,13 @@ function updateSpawning(state, dt) {
     return;
   }
   const tier = state.heatTier || 0;
-  let interval = Math.max(0.30, 1.0 - t * 0.0012);
+  // 难度曲线：开局刷怪更慢、上限更低；150 秒后压力逐渐加大
+  let interval = Math.max(0.24, 1.12 - t * 0.0011 - Math.max(0, t - 150) * 0.0007);
   interval /= 1 + tier * 0.10;
   if (state.event && state.event.kind === 'frenzy' && state.event.spawned) interval *= 0.58;
   if (ruleActive(state, 'monsterRage')) interval *= 0.82;
   if (state.storm && state.storm.phase === 'active') interval *= 0.86;
-  let cap = Math.min(MAX_ENEMIES, 15 + Math.floor(t / 15) + tier * 4);
+  let cap = Math.min(MAX_ENEMIES, 10 + Math.floor(t / 22) + Math.floor(Math.max(0, t - 150) / 18) + tier * 3);
   if (state.event && state.event.kind === 'frenzy') cap += 6;
   if (ruleActive(state, 'monsterRage')) cap += 4;
   if (state.event && (state.event.kind === 'cry' || state.event.kind === 'banana' || state.event.kind === 'kangaroo' || state.event.kind === 'shark')) cap += 4;
@@ -1750,6 +1831,20 @@ function addXp(state, raw) {
     state.events.push({ type: 'levelup', level: state.level });
     safety += 1;
   }
+  autoUnlockSkills(state);
+}
+
+// 主动技能随等级自动解锁：Lv.3 笑到打滚，Lv.6 大笑震波
+function autoUnlockSkills(state) {
+  const p = state.player;
+  if (!p.rollUnlocked && state.level >= 3) {
+    p.rollUnlocked = true; p.rollCd = 0;
+    state.events.push({ type: 'skillUnlock', skill: 'roll', name: '笑到打滚' });
+  }
+  if (!p.ultUnlocked && state.level >= 6) {
+    p.ultUnlocked = true; p.ultCd = 0;
+    state.events.push({ type: 'skillUnlock', skill: 'ult', name: '大笑震波' });
+  }
 }
 
 function dropLoot(state, e) {
@@ -1784,6 +1879,11 @@ function dropLoot(state, e) {
   if (state.rng() < heartChance) dropPickup(state, e.x + 26, e.y, 'heart', 16);
   const buffChance = 0.022 * lucky;
   if (state.rng() < buffChance) dropPickup(state, e.x - 22, e.y + 6, 'buff', 1);
+  // 幸运星：击杀额外掉落经验糖
+  const pl = state.player.luckyLevel || 0;
+  if (pl > 0 && state.rng() < Math.min(0.6, pl * 0.18)) {
+    dropPickup(state, e.x + (state.rng() - 0.5) * 34, e.y + 18, 'xp', 2);
+  }
 }
 
 // ---------------- 伤害与击杀 ----------------
@@ -1829,16 +1929,11 @@ function killEnemy(state, e, meta = {}) {
   else if (e.elite) addHeat(state, 7);
   else addHeat(state, e.small ? 0.8 : 2);
   dropLoot(state, e);
-  // 香蕉猫死亡留下减速香蕉皮
-  if (e.type === 'bananacat' && state.peels.length < 30) {
-    state.peels.push({ x: e.x, y: e.y, r: 48, t: 8, dead: false });
-    state.events.push({ type: 'peelDrop', x: e.x, y: e.y });
-  }
-
+  // 香蕉猫改为死亡泪水喷溅（粒子在场景层按 enemyType 触发），不再掉落香蕉皮
   const killColor = e.boss ? '#FFC83D' : e.elite ? '#45C8D8'
-    : e.type === 'bananacat' ? '#FFE066' : e.type === 'kangaroo' ? '#FF9FC4'
-    : e.type === 'alien' ? '#8FE36B' : e.type === 'stickman' ? '#4A4560'
-    : e.type === 'shielddog' ? '#C99A6B' : e.type === 'sharkshoe' ? '#5C8FE8'
+    : e.type === 'bananacat' ? '#FFE066' : e.type === 'kangaroo' ? '#FFC83D'
+    : e.type === 'alien' ? '#9B8CFF' : e.type === 'stickman' ? '#C08A58'
+    : e.type === 'shielddog' ? '#6FCF8A' : e.type === 'sharkshoe' ? '#5C8FE8'
     : e.type === 'hunter' ? '#FF7A8A' : '#7FB7FF';
   state.events.push({
     type: 'kill', x: e.x, y: e.y, enemyType: e.type, boss: !!e.boss, elite: !!e.elite,
@@ -2125,14 +2220,19 @@ function executeUlt(state) {
   p.invuln = Math.max(p.invuln, 0.45);
 }
 
-export function activateSkill(state, id) {
+export function activateSkill(state, id, dirX, dirY) {
   const p = state.player;
   if (state.phase !== 'running' || hasPendingChoices(state)) return false;
   if (id !== 'ult' && p.ultChargeT > 0) return false;
+  const hasDir = typeof dirX === 'number' && typeof dirY === 'number';
+  const autoTarget = () => (p.autoModule > 0 ? findNearestEnemy(state, p.x, p.y, 520, p.autoElite) : null);
   if (id === 'dash') {
     if (p.dashCd > 0 || p.dashT > 0) return false;
-    let dx = p.moveX, dy = p.moveY;
+    let dx = hasDir ? dirX : p.moveX, dy = hasDir ? dirY : p.moveY;
     if (Math.hypot(dx, dy) < 0.2) { dx = p.aimX; dy = p.aimY; }
+    // 自动攻击模块：技能自瞄最近敌人
+    const at = autoTarget();
+    if (at) { dx = at.x - p.x; dy = at.y - p.y; }
     const len = Math.hypot(dx, dy) || 1;
     p.dashDirX = dx / len;
     p.dashDirY = dy / len;
@@ -2140,7 +2240,7 @@ export function activateSkill(state, id) {
     p.dashSpeed = BASE.dashSpeed;
     p.padT = 0; p.padVx = 0; p.padVy = 0;
     p.dashHitIds = [];
-    p.dashCd = BASE.dashCd;
+    p.dashCd = BASE.dashCd * (p.dashCdMul || 1);
     p.invuln = Math.max(p.invuln, 0.36);
     state.shake = Math.min(14, Math.max(state.shake, 4));
     state.events.push({ type: 'dash', x: p.x, y: p.y, dx: p.dashDirX, dy: p.dashDirY });
@@ -2149,8 +2249,11 @@ export function activateSkill(state, id) {
   if (id === 'roll') {
     if (!p.rollUnlocked) return false;
     if (p.rollCd > 0 || p.rollT > 0 || p.dashT > 0) return false;
-    let dx = p.moveX, dy = p.moveY;
+    let dx = hasDir ? dirX : p.moveX, dy = hasDir ? dirY : p.moveY;
     if (Math.hypot(dx, dy) < 0.2) { dx = p.aimX; dy = p.aimY; }
+    // 自动攻击模块：技能自瞄最近敌人
+    const at = autoTarget();
+    if (at) { dx = at.x - p.x; dy = at.y - p.y; }
     const len = Math.hypot(dx, dy) || 1;
     p.rollDirX = dx / len; p.rollDirY = dy / len;
     const waves = rollWaves(p);
@@ -2346,11 +2449,37 @@ function updatePlayerFire(state, dt, input) {
         const w = p.weapons[0];
         const ang = Math.atan2(target.y - p.y, target.x - p.x);
         fireWeapon(state, w, ang, true);
-        p.autoCd = weaponStats(state, w).interval * 2.2 / Math.max(0.4, p.autoRate);
+        p.autoCd = weaponStats(state, w).interval * 1.8 / Math.max(0.4, p.autoRate);
       } else {
         p.autoCd = 0.25;
       }
     }
+    updateAutoSkills(state);
+  }
+}
+
+// 自动攻击模块附带技能自瞄与自动释放：震波贴近/成群放，打滚与弹射瞄准最近敌人
+function updateAutoSkills(state) {
+  const p = state.player;
+  if (p.autoModule <= 0 || state.phase !== 'running' || hasPendingChoices(state)) return;
+  const target = findNearestEnemy(state, p.x, p.y, 480, p.autoElite);
+  if (!target) return;
+  const dx = target.x - p.x, dy = target.y - p.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const nx = dx / d, ny = dy / d;
+  if (p.ultUnlocked && p.ultCd <= 0 && p.ultChargeT <= 0 && p.ultRecoverT <= 0) {
+    let near = 0;
+    for (const e of state.enemies) {
+      if (!e.dead && (e.entranceT || 0) <= 0 && dist2(e.x, e.y, p.x, p.y) < 240 * 240) near += 1;
+    }
+    if (d < 190 || near >= 3) activateSkill(state, 'ult');
+  }
+  if (p.ultChargeT > 0) return;
+  if (p.rollUnlocked && p.rollCd <= 0 && p.rollT <= 0 && p.dashT <= 0 && d < 210) {
+    activateSkill(state, 'roll', nx, ny);
+  }
+  if (p.dashCd <= 0 && p.dashT <= 0 && d < 230) {
+    activateSkill(state, 'dash', d < 90 ? -nx : nx, d < 90 ? -ny : ny);
   }
 }
 
@@ -2637,6 +2766,11 @@ function updatePlayer(state, dt, input) {
     if (peel.dead) continue;
     if (dist2(p.x, p.y, peel.x, peel.y) <= peel.r * peel.r) speedMul *= 0.68;
   }
+  // 香蕉猫泪水水渍：站进去减速
+  for (const hz of state.hazards) {
+    if (hz.dead || hz.warnLeft > 0) continue;
+    if (hz.kind === 'puddle' && dist2(p.x, p.y, hz.x, hz.y) <= hz.r * hz.r) speedMul *= (hz.slow || 0.6);
+  }
 
   if (p.dashT > 0) {
     p.dashT -= dt;
@@ -2726,6 +2860,7 @@ function fireEnemyBullet(state, e, angle, speed, dmg, r, color, opts = {}) {
     vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
     r: r, dmg: dmg, life: opts.life || 4.4, color: color || '#FFE27A', kind: opts.kind || 'normal',
     homing: opts.homing || 0, spin: state.rng() * 6.28, dead: false, age: 0, source: e.type,
+    tx: opts.tx, ty: opts.ty, dur: opts.dur || 0.6, t: 0, z: 0, sx: e.x, sy: e.y,
   };
   state.enemyBullets.push(b);
   return b;
@@ -3114,45 +3249,69 @@ function updateEnemies(state, dt) {
     if (e.boss) {
       updateBoss(state, e, dt, spd);
     } else {
-      e.faceX = nx; e.faceY = ny;
+      if (e.type !== 'shielddog') { e.faceX = nx; e.faceY = ny; }
       e.anim += dt * 3;
+      e.landT = Math.max(0, (e.landT || 0) - dt);
       if (e.mode !== 'idle') e.modeT -= dt;
       switch (e.type) {
         case 'bigfish': {
+          // 鲸鱼娘：慢速靠近，偶尔停下来吃白米饭；攻击前思考，然后用鲸尾拍地释放圆形波纹
           if (e.mode === 'idle') {
-            if (d > e.r + p.r + 6) { e.x += nx * spd * dt; e.y += ny * spd * dt; }
-            e.anim += dt * 2.5;
-            if (e.cd <= 0 && d < 205) startEnemyWindup(state, e, 'ram', 0.55, { length: 240, width: 60 });
-          } else if (e.mode === 'windup') {
-            e.aimAngle = lerpAngle(e.aimAngle, Math.atan2(dy, dx), dt * 2.4);
-            if (e.modeT <= 0) { e.mode = 'ram'; e.modeT = 0.34; e.modeDur = 0.34; }
-          } else if (e.mode === 'ram') {
-            e.x += Math.cos(e.aimAngle) * 430 * dt; e.y += Math.sin(e.aimAngle) * 430 * dt;
-            e.anim += dt * 10;
-            if (e.modeT <= 0) { e.mode = 'recover'; e.modeT = 0.5; e.modeDur = 0.5; e.cd = 1.7 + state.rng() * 0.8; }
+            if (d > e.r + p.r + 10) { e.x += nx * spd * 0.9 * dt; e.y += ny * spd * 0.9 * dt; }
+            e.anim += dt * 2.2;
+            e.eatTimer = (e.eatTimer === undefined ? 3 : e.eatTimer) - dt;
+            if (e.eatTimer <= 0 && d > 260 && e.cd > 0.8) {
+              e.mode = 'eat'; e.modeT = 1.7; e.modeDur = 1.7;
+              state.events.push({ type: 'bigfishEat', x: e.x, y: e.y });
+            } else if (e.cd <= 0 && d < 250) {
+              e.mode = 'think'; e.modeT = 1.0; e.modeDur = 1.0; e.aimAngle = Math.atan2(dy, dx);
+              state.events.push({ type: 'enemyWindup', kind: 'tail', enemyType: 'bigfish', x: e.x, y: e.y, radius: 160, dur: 1.0 });
+            }
+          } else if (e.mode === 'eat') {
+            e.anim += dt * 3.4;
+            if (e.modeT <= 0) { e.mode = 'idle'; e.eatTimer = 4.5 + state.rng() * 3.2; }
+          } else if (e.mode === 'think') {
+            e.aimAngle = lerpAngle(e.aimAngle || 0, Math.atan2(dy, dx), dt * 1.6);
+            e.anim += dt * 2;
+            if (e.modeT <= 0) {
+              e.mode = 'slam'; e.modeT = 0.34; e.modeDur = 0.34;
+              const R = 160;
+              addHazard(state, { x: e.x, y: e.y, r: R, warn: 0, dur: 0.22, dps: e.dmg * 1.15, kind: 'ripple', burst: true, color: '#7FB7FF' });
+              state.events.push({ type: 'tailSlam', x: e.x, y: e.y, radius: R });
+              state.shake = Math.min(10, Math.max(state.shake, 4.5));
+            }
+          } else if (e.mode === 'slam') {
+            if (e.modeT <= 0) { e.mode = 'recover'; e.modeT = 0.55; e.modeDur = 0.55; e.cd = 2.8 + state.rng() * 1.0; }
           } else if (e.mode === 'recover') {
             if (e.modeT <= 0) e.mode = 'idle';
           }
           break;
         }
         case 'bananacat': {
+          // 香蕉猫：保持中距离，玩家贴近时哭着后退；连续抛出蓝色眼泪，落地形成减速水渍
           if (e.mode === 'idle') {
-            e.orbitAng += e.orbitDir * (d > 430 ? 0.5 : 1.9) * dt;
-            const targetR = 245 + Math.sin(e.anim * 1.7 + e.phase) * 42;
-            const tx = p.x + Math.cos(e.orbitAng) * targetR;
-            const ty = p.y + Math.sin(e.orbitAng) * targetR;
-            const tdx = tx - e.x, tdy = ty - e.y;
-            const td = Math.hypot(tdx, tdy) || 1;
-            e.x += (tdx / td) * spd * dt; e.y += (tdy / td) * spd * dt;
-            e.anim += dt * 6;
-            if (e.cd <= 0 && d < 400) startEnemyWindup(state, e, 'lunge', 0.42, { length: 310, width: 44 });
-          } else if (e.mode === 'windup') {
-            e.aimAngle = lerpAngle(e.aimAngle, Math.atan2(dy, dx), dt * 3);
-            if (e.modeT <= 0) { e.mode = 'dash'; e.modeT = 0.3; e.modeDur = 0.3; }
-          } else if (e.mode === 'dash') {
-            e.x += Math.cos(e.aimAngle) * 650 * dt; e.y += Math.sin(e.aimAngle) * 650 * dt;
-            e.anim += dt * 14;
-            if (e.modeT <= 0) { e.mode = 'recover'; e.modeT = 0.36; e.modeDur = 0.36; e.cd = 2.2 + state.rng() * 1.0; }
+            if (d < 250) { e.x -= nx * spd * 1.5 * dt; e.y -= ny * spd * 1.5 * dt; e.anim += dt * 8; }
+            else if (d > 430) { e.x += nx * spd * 0.9 * dt; e.y += ny * spd * 0.9 * dt; e.anim += dt * 5; }
+            else { e.x += -ny * spd * 0.35 * e.orbitDir * dt; e.y += nx * spd * 0.35 * e.orbitDir * dt; e.anim += dt * 4.5; }
+            e.shootTimer -= dt;
+            if (e.shootTimer <= 0 && d < 620) {
+              e.mode = 'cry'; e.modeT = 0.62; e.modeDur = 0.62; e.cryLeft = 3; e.cryTimer = 0;
+              e.aimAngle = Math.atan2(dy, dx);
+              state.events.push({ type: 'enemyWindup', kind: 'tear', enemyType: 'bananacat', x: e.x, y: e.y, angle: e.aimAngle, radius: 70, dur: 0.62 });
+            }
+          } else if (e.mode === 'cry') {
+            e.anim += dt * 9;
+            e.cryTimer -= dt;
+            if (e.cryTimer <= 0 && e.cryLeft > 0) {
+              e.cryTimer = 0.16; e.cryLeft -= 1;
+              const base = Math.atan2(dy, dx);
+              const ang = base + (state.rng() - 0.5) * 0.5;
+              const dist = clamp(Math.hypot(dx, dy), 120, 390) + (state.rng() - 0.5) * 60;
+              const tx = e.x + Math.cos(ang) * dist, ty = e.y + Math.sin(ang) * dist;
+              fireEnemyBullet(state, e, Math.atan2(ty - e.y, tx - e.x), 220, e.dmg * 0.85, 15, '#7EDBFF', { kind: 'tear', life: 2.2, tx, ty, dur: 0.62 });
+              state.events.push({ type: 'enemyShoot', x: e.x, y: e.y, angle: ang, kind: 'tear', color: '#7EDBFF', enemyType: 'bananacat' });
+            }
+            if (e.modeT <= 0 && e.cryLeft <= 0) { e.mode = 'recover'; e.modeT = 0.35; e.modeDur = 0.35; e.shootTimer = 2.3 + state.rng() * 1.0; }
           } else if (e.mode === 'recover') {
             if (e.modeT <= 0) e.mode = 'idle';
           }
@@ -3185,6 +3344,7 @@ function updateEnemies(state, dt) {
               e.jumpH = 0; e.x = e.tx; e.y = e.ty;
               resolveObstacles(state, e, e.r * 0.6);
               const R = 125;
+              e.landT = 0.42;
               state.events.push({ type: 'kangarooLand', x: e.x, y: e.y, radius: R });
               if (dist2(e.x, e.y, p.x, p.y) <= (R + p.r * 0.3) * (R + p.r * 0.3)) damagePlayer(state, e.dmg, e.x, e.y);
               damageBreakablesInRadius(state, e.x, e.y, R * 0.7, 24, 'kangaroo');
@@ -3197,50 +3357,96 @@ function updateEnemies(state, dt) {
           break;
         }
         case 'alien': {
-          if (d < 285) { e.x -= nx * spd * 0.9 * dt; e.y -= ny * spd * 0.9 * dt; }
-          else if (d > 450) { e.x += nx * spd * 0.9 * dt; e.y += ny * spd * 0.9 * dt; }
-          else { e.x += -ny * spd * 0.55 * e.orbitDir * dt; e.y += nx * spd * 0.55 * e.orbitDir * dt; }
-          e.anim += dt * 3.2;
-          e.shootTimer -= dt;
-          if (e.shootTimer <= 0 && d < 680) {
-            e.shootTimer = 2.4 + state.rng() * 0.9;
-            enemyShootAtPlayer(state, e, 152, e.dmg, 11, '#8FE36B', { kind: 'homing', homing: 1.35, life: 5.4 });
+          if (e.mode === 'idle') {
+            if (d < 285) { e.x -= nx * spd * 0.9 * dt; e.y -= ny * spd * 0.9 * dt; }
+            else if (d > 450) { e.x += nx * spd * 0.9 * dt; e.y += ny * spd * 0.9 * dt; }
+            else { e.x += -ny * spd * 0.55 * e.orbitDir * dt; e.y += nx * spd * 0.55 * e.orbitDir * dt; }
+            e.anim += dt * 3.0;
+            e.shootTimer -= dt;
+            if (e.shootTimer <= 0 && d < 680) {
+              e.mode = 'lock'; e.modeT = 0.75; e.modeDur = 0.75;
+              e.aimAngle = Math.atan2(dy, dx);
+              state.events.push({ type: 'enemyWindup', kind: 'galaxyLock', enemyType: 'alien', x: e.x, y: e.y, angle: e.aimAngle, dur: 0.75 });
+            }
+          } else if (e.mode === 'lock') {
+            e.aimAngle = Math.atan2(dy, dx);
+            e.anim += dt * 9;
+            if (e.modeT <= 0) {
+              enemyShootAtPlayer(state, e, 142, e.dmg * 1.05, 13, '#9B8CFF', { kind: 'galaxy', homing: 1.2, life: 5.8 });
+              e.mode = 'recover'; e.modeT = 0.35; e.modeDur = 0.35; e.shootTimer = 2.5 + state.rng() * 1.0;
+            }
+          } else if (e.mode === 'recover') {
+            if (e.modeT <= 0) e.mode = 'idle';
           }
           break;
         }
         case 'stickman': {
+          // 木棍人：僵硬靠近，举起木棒后按 Tung Tung Tung 节奏连续敲地三次，声波逐次扩大
           if (e.mode === 'idle') {
-            e.x += nx * spd * dt; e.y += ny * spd * dt;
-            e.anim += dt * 12;
-            if (e.cd <= 0 && d < 430) startEnemyWindup(state, e, 'dash', 0.6, { length: 440, width: 36 });
-          } else if (e.mode === 'windup') {
-            if (e.modeT > 0.34) e.aimAngle = Math.atan2(dy, dx);
-            if (e.modeT <= 0) { e.mode = 'dash'; e.modeT = 0.24; e.modeDur = 0.24; }
-          } else if (e.mode === 'dash') {
-            e.x += Math.cos(e.aimAngle) * 880 * dt; e.y += Math.sin(e.aimAngle) * 880 * dt;
-            e.anim += dt * 16;
-            if (e.modeT <= 0) { e.mode = 'recover'; e.modeT = 0.42; e.modeDur = 0.42; e.cd = 1.9 + state.rng() * 0.8; }
+            if (d > e.r + p.r + 24) { e.x += nx * spd * dt; e.y += ny * spd * dt; }
+            e.anim += dt * 3.2;
+            if (e.cd <= 0 && d < 340) {
+              e.mode = 'raise'; e.modeT = 0.55; e.modeDur = 0.55; e.aimAngle = Math.atan2(dy, dx);
+              state.events.push({ type: 'enemyWindup', kind: 'knock', enemyType: 'stickman', x: e.x, y: e.y, radius: 160, dur: 0.55 });
+            }
+          } else if (e.mode === 'raise') {
+            e.anim += dt * 2.4;
+            if (e.modeT <= 0) { e.mode = 'knock'; e.modeT = 1.0; e.modeDur = 1.0; e.knockLeft = 3; e.knockIndex = 0; e.knockTimer = 0; }
+          } else if (e.mode === 'knock') {
+            e.knockTimer -= dt;
+            if (e.knockTimer <= 0 && e.knockLeft > 0) {
+              e.knockTimer = 0.4;
+              const idx = e.knockIndex || 0;
+              const R = [108, 128, 162][idx] || 128;
+              addHazard(state, { x: e.x, y: e.y, r: R, warn: 0, dur: 0.18, dps: e.dmg * (0.85 + idx * 0.15), kind: 'sound', burst: true, color: '#FFD43B' });
+              state.events.push({ type: 'stickKnock', x: e.x, y: e.y, radius: R, index: idx, enemyType: 'stickman' });
+              state.shake = Math.min(10, Math.max(state.shake, 3 + idx * 1.5));
+              e.knockIndex = idx + 1;
+              e.knockLeft -= 1;
+            }
+            e.anim += dt * 10;
+            if (e.modeT <= 0 && e.knockLeft <= 0) { e.mode = 'recover'; e.modeT = 0.65; e.modeDur = 0.65; e.cd = 2.4 + state.rng() * 0.9; }
           } else if (e.mode === 'recover') {
             if (e.modeT <= 0) e.mode = 'idle';
           }
           break;
         }
         case 'shielddog': {
+          // 刀盾狗：转身较慢，盾牌始终朝玩家；靠近时盾牌撞击，随后快速挥刀
+          let fa = Math.atan2(Number.isFinite(e.faceY) ? e.faceY : 0, Number.isFinite(e.faceX) ? e.faceX : 1);
+          const wantFa = Math.atan2(dy, dx);
+          fa += clamp(angleDiff(wantFa, fa), -2.0 * dt, 2.0 * dt);
+          e.faceX = Math.cos(fa); e.faceY = Math.sin(fa);
           if (e.mode === 'idle') {
-            if (d > e.r + p.r + 22) { e.x += nx * spd * dt; e.y += ny * spd * dt; }
-            e.anim += dt * 4.5;
-            if (e.cd <= 0 && d < 165) {
-              e.mode = 'swing'; e.modeT = 0.45; e.modeDur = 0.45; e.swingHit = false;
+            if (d > e.r + p.r + 26) { e.x += nx * spd * dt; e.y += ny * spd * dt; }
+            e.anim += dt * 4.2;
+            if (e.cd <= 0 && d < 185) {
+              e.mode = 'bashWindup'; e.modeT = 0.34; e.modeDur = 0.34; e.bashHit = false;
+              e.aimAngle = fa;
+              state.events.push({ type: 'enemyWindup', kind: 'bash', enemyType: 'shielddog', x: e.x, y: e.y, angle: e.aimAngle, radius: 120, dur: 0.34 });
+            }
+          } else if (e.mode === 'bashWindup') {
+            if (e.modeT <= 0) { e.mode = 'bash'; e.modeT = 0.28; e.modeDur = 0.28; e.bashHit = false; }
+          } else if (e.mode === 'bash') {
+            e.x += Math.cos(e.aimAngle) * 430 * dt; e.y += Math.sin(e.aimAngle) * 430 * dt;
+            e.anim += dt * 10;
+            if (!e.bashHit && d <= e.r + p.r + 30) {
+              e.bashHit = true;
+              damagePlayer(state, e.dmg * 1.15, e.x, e.y);
+              state.events.push({ type: 'dogBash', x: e.x, y: e.y, angle: e.aimAngle });
+            }
+            if (e.modeT <= 0) {
+              e.mode = 'swing'; e.modeT = 0.42; e.modeDur = 0.42; e.swingHit = false;
               e.aimAngle = Math.atan2(dy, dx);
-              state.events.push({ type: 'enemyWindup', kind: 'swing', enemyType: 'shielddog', x: e.x, y: e.y, angle: e.aimAngle, radius: 120, dur: 0.45 });
+              state.events.push({ type: 'enemyWindup', kind: 'swing', enemyType: 'shielddog', x: e.x, y: e.y, angle: e.aimAngle, radius: 120, dur: 0.42 });
             }
           } else if (e.mode === 'swing') {
             e.aimAngle = lerpAngle(e.aimAngle, Math.atan2(dy, dx), dt * 2.6);
             if (e.modeT <= 0 && !e.swingHit) {
               e.swingHit = true;
               state.events.push({ type: 'dogSwing', x: e.x, y: e.y, angle: e.aimAngle, radius: 120 });
-              if (d <= 126 + p.r * 0.3 && Math.abs(angleDiff(Math.atan2(dy, dx), e.aimAngle)) < 1.0) damagePlayer(state, e.dmg * 1.1, e.x, e.y);
-              e.mode = 'recover'; e.modeT = 0.45; e.modeDur = 0.45; e.cd = 1.6 + state.rng() * 0.7;
+              if (d <= 130 + p.r * 0.3 && Math.abs(angleDiff(Math.atan2(dy, dx), e.aimAngle)) < 1.05) damagePlayer(state, e.dmg * 1.2, e.x, e.y);
+              e.mode = 'recover'; e.modeT = 0.5; e.modeDur = 0.5; e.cd = 1.9 + state.rng() * 0.8;
             }
           } else if (e.mode === 'recover') {
             if (e.modeT <= 0) e.mode = 'idle';
@@ -3248,19 +3454,42 @@ function updateEnemies(state, dt) {
           break;
         }
         case 'sharkshoe': {
+          // 耐克鲨鱼：夸张跑跳靠近，随后连续短距突袭，结束后滑行；沿途留下鞋印与残影
           if (e.mode === 'idle') {
-            e.x += nx * spd * dt; e.y += ny * spd * dt;
-            e.anim += dt * 5;
-            if (e.cd <= 0 && d < 560) startEnemyWindup(state, e, 'shark', 0.78, { length: 720, width: 52 });
+            const wob = Math.sin(e.anim * 2.2 + e.phase) * 0.55;
+            const ang = Math.atan2(dy, dx) + wob * 0.35;
+            e.x += Math.cos(ang) * spd * dt; e.y += Math.sin(ang) * spd * dt;
+            e.anim += dt * 7.5;
+            e.trailT = (e.trailT || 0) - dt;
+            if (e.trailT <= 0 && d < 720) { e.trailT = 0.28; state.events.push({ type: 'sharkTrail', x: e.x, y: e.y, angle: Math.atan2(dy, dx), kind: 'run' }); }
+            if (e.cd <= 0 && d < 620) {
+              e.mode = 'windup'; e.modeT = 0.58; e.modeDur = 0.58; e.aimAngle = Math.atan2(dy, dx);
+              e.dashLeft = 3; e.trailT = 0;
+              state.events.push({ type: 'enemyWindup', kind: 'shark', enemyType: 'sharkshoe', x: e.x, y: e.y, angle: e.aimAngle, length: 330, width: 56, radius: 80, dur: 0.58 });
+            }
           } else if (e.mode === 'windup') {
-            if (e.modeT > 0.34) e.aimAngle = Math.atan2(dy, dx);
-            if (e.modeT <= 0) { e.mode = 'dash'; e.modeT = 0.55; e.modeDur = 0.55; }
+            if (e.modeT > 0.18) e.aimAngle = lerpAngle(e.aimAngle || 0, Math.atan2(dy, dx), dt * 5);
+            if (e.modeT <= 0) { e.mode = 'dash'; e.modeT = 0.2; e.modeDur = 0.2; e.trailT = 0; }
           } else if (e.mode === 'dash') {
-            e.x += Math.cos(e.aimAngle) * 890 * dt; e.y += Math.sin(e.aimAngle) * 890 * dt;
-            e.anim += dt * 16;
-            if (e.modeT <= 0) { e.mode = 'recover'; e.modeT = 0.65; e.modeDur = 0.65; e.cd = 2.6 + state.rng() * 1.0; }
+            e.x += Math.cos(e.aimAngle) * 920 * dt; e.y += Math.sin(e.aimAngle) * 920 * dt;
+            e.anim += dt * 18;
+            e.trailT = (e.trailT || 0) - dt;
+            if (e.trailT <= 0) { e.trailT = 0.06; state.events.push({ type: 'sharkTrail', x: e.x, y: e.y, angle: e.aimAngle, kind: 'dash' }); }
+            if (e.modeT <= 0) {
+              if (e.dashLeft > 1) {
+                e.dashLeft -= 1;
+                e.mode = 'brake'; e.modeT = 0.14; e.modeDur = 0.14;
+                e.aimAngle = Math.atan2(p.y - e.y, p.x - e.x);
+              } else {
+                e.mode = 'recover'; e.modeT = 0.62; e.modeDur = 0.62;
+              }
+            }
+          } else if (e.mode === 'brake') {
+            if (e.modeT <= 0) { e.mode = 'dash'; e.modeT = 0.18; e.modeDur = 0.18; e.aimAngle = Math.atan2(p.y - e.y, p.x - e.x); }
           } else if (e.mode === 'recover') {
-            if (e.modeT <= 0) e.mode = 'idle';
+            const slide = (e.modeT / Math.max(0.01, e.modeDur)) * 520;
+            e.x += Math.cos(e.aimAngle) * slide * dt; e.y += Math.sin(e.aimAngle) * slide * dt;
+            if (e.modeT <= 0) { e.mode = 'idle'; e.cd = 2.1 + state.rng() * 0.8; }
           }
           break;
         }
@@ -3310,7 +3539,7 @@ function updateEnemies(state, dt) {
     if (!e.dead && e.entranceT <= 0 && e.mode !== 'jump' && e.touchCd <= 0) {
       const rr = e.r * 0.82 + p.r * 0.7;
       if (dist2(e.x, e.y, p.x, p.y) <= rr * rr) {
-        const burstMode = e.mode === 'ram' || e.mode === 'dash' || e.mode === 'charge' || e.mode === 'cryDash';
+        const burstMode = e.mode === 'ram' || e.mode === 'dash' || e.mode === 'charge' || e.mode === 'cryDash' || e.mode === 'bash';
         const dmg = e.dmg * (burstMode ? 1.3 : (e.boss ? 0.85 : 0.9));
         if (damagePlayer(state, dmg, e.x, e.y)) {
           e.touchCd = 0.8;
@@ -3338,6 +3567,24 @@ function updateEnemyBullets(state, dt) {
     if (b.dead) continue;
     b.age += dt; b.life -= dt; b.spin += dt * 6;
     if (b.life <= 0) { b.dead = true; continue; }
+    // 香蕉猫的抛物线眼泪：落地形成减速水渍
+    if (b.kind === 'tear') {
+      b.t += dt;
+      const k = clamp(b.t / (b.dur || 0.6), 0, 1);
+      b.x = b.sx + (b.tx - b.sx) * k;
+      b.y = b.sy + (b.ty - b.sy) * k;
+      b.z = Math.sin(k * Math.PI) * 150;
+      if (k >= 1) {
+        b.dead = true;
+        addHazard(state, { x: b.tx, y: b.ty, r: 62, warn: 0, dur: 3.4, dps: 0, kind: 'puddle', burst: false, color: '#7EDBFF', slow: 0.58 });
+        state.events.push({ type: 'tearSplash', x: b.tx, y: b.ty, radius: 62 });
+        continue;
+      }
+      if (b.z < 70 && dist2(b.x, b.y, p.x, p.y) <= (b.r * 0.6 + p.r * 0.7) * (b.r * 0.6 + p.r * 0.7)) {
+        if (damagePlayer(state, b.dmg, b.x, b.y)) b.dead = true;
+      }
+      continue;
+    }
     if (b.homing > 0) {
       const sp = Math.hypot(b.vx, b.vy) || 150;
       const cur = Math.atan2(b.vy, b.vx);

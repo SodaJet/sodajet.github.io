@@ -47,13 +47,13 @@ export function skinById(id) {
 
 // 图鉴：七种网络热梗怪 + 风暴追猎者 + 三位奶氏家族 Boss
 export const CODEX_ENEMIES = [
-  { type: 'bigfish', name: '大肥鱼', desc: '圆滚滚的大鱼，左右摇晃着缓慢逼近；蓄力后用鱼头猛冲，看到红线就侧移。', color: '#7FB7FF', r: 34 },
-  { type: 'bananacat', name: '香蕉猫', desc: '披着香蕉皮的猫咪，绕着玩家高速转圈并突然横向扑击；死亡后留下减速香蕉皮。', color: '#FFE066', r: 24 },
-  { type: 'kangaroo', name: '粉嘟嘟袋鼠', desc: '粉色袋鼠，蹲下蓄力后跳向锁定位置，落地造成范围伤害；红圈提示落点。', color: '#FF9FC4', r: 34 },
-  { type: 'alien', name: '外星人你已急哭', desc: '绿色外星人，与你保持距离并发射缓慢追踪弹；走位绕开或优先击杀。', color: '#8FE36B', r: 26 },
-  { type: 'stickman', name: '木棍人', desc: '极简黑色线条人，停顿后用红线提示方向并高速直线冲刺；血少速度快。', color: '#4A4560', r: 22 },
-  { type: 'shielddog', name: '刀盾狗', desc: '举着小盾牌和塑料刀的狗狗，正面大幅减伤，绕到侧面或背后伤害更高。', color: '#C99A6B', r: 32 },
-  { type: 'sharkshoe', name: '耐克鲨鱼', desc: '穿着运动鞋的鲨鱼，锁定方向后高速直线冲撞；冲刺路径有长条预警。', color: '#5C8FE8', r: 34 },
+  { type: 'bigfish', name: '大肥鱼（鲸鱼娘）', desc: '中级怪：体型大、血厚、伤害高，刷新较少。DeepSeek 鲸鱼娘，蓝发鲸尾爱吃白米饭；思考后鲸尾拍地放出圆形波纹。', color: '#7FB7FF', r: 52 },
+  { type: 'bananacat', name: '香蕉猫', desc: '常见脆皮，好清。香蕉皮连体服的哭哭猫，边哭边退，抛抛物线眼泪，落地水渍减速。', color: '#FFE066', r: 25 },
+  { type: 'kangaroo', name: '肥嘟嘟袋鼠', desc: '常见脆皮，好清。黄色美团袋鼠，耳朵抖动后高高跃起砸地，胖身体挤压放冲击波。', color: '#FFD43B', r: 36 },
+  { type: 'alien', name: '外星人你已急哭', desc: '中级怪：体型大、血厚、伤害高，刷新较少。灰蓝大头黑巨眼、胸口银河；锁定后发射追踪星系弹。', color: '#9B8CFF', r: 44 },
+  { type: 'stickman', name: '木棍人', desc: '常见脆皮，好清。木桩身体持木棒，按节奏三连敲地释放声波，第三击范围最大。', color: '#C08A58', r: 34 },
+  { type: 'shielddog', name: '刀盾狗', desc: '柴犬头配青蛙圆身的矮胖组合，一手菜刀一手圆盾。转身慢，正面格挡减伤，靠近时盾撞后挥刀；绕到侧背伤害更高。', color: '#7FCB7A', r: 34 },
+  { type: 'sharkshoe', name: '耐克鲨鱼', desc: '常见脆皮，好清。三条拟人腿穿蓝运动鞋的鲨鱼，连续高速突袭，滑行留下鞋印残影。', color: '#3B7BE8', r: 36 },
   { type: 'hunter', name: '你已急哭猎手', desc: '风暴期间出现的追猎者，哭喊着高速追击并蓄力扑击；击败后掉落额外奖励。', color: '#FF7A8A', r: 34 },
   { type: 'naidan', name: '奶蛋', desc: '奶氏家族 Boss · 机制干扰：环形冲击波、混乱弹幕、分身和搞怪冲刺。认准带皇冠标记的「本体」。', color: '#FFD43B', r: 66 },
   { type: 'naitianshi', name: '奶天使', desc: '奶氏家族 Boss · 辅助召唤：给怪物加护盾、召唤帮手、圣光轰炸与翅膀冲击。优先击杀可解除祝福。', color: '#FFF0B8', r: 70 },
