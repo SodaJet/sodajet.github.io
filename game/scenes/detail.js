@@ -3131,7 +3131,7 @@ export function createScene() {
     } else if (!p.rollUnlocked && !p.ultUnlocked) {
       tip = '主动技能改为升级自动解锁：3 级打滚 · 6 级大笑震波';
     } else if (p.autoModule > 0) {
-      tip = '自动攻击模块：自动普攻，并自动释放自瞄技能';
+      tip = '自动攻击模块：自动普攻；技能仍需手动点，会自动瞄准最近敌人';
     } else if ((p.rollUnlocked && p.rollCd <= 0 && !p.comboMaxRollTip) || (p.ultUnlocked && p.ultCd <= 0 && !p.comboMaxUltTip)) {
       tip = '主动技能要手动点：' + (p.rollUnlocked ? '打滚' : '震波') + '突破包围 · 弹射随时保命';
     } else {

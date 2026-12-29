@@ -2454,32 +2454,6 @@ function updatePlayerFire(state, dt, input) {
         p.autoCd = 0.25;
       }
     }
-    updateAutoSkills(state);
-  }
-}
-
-// 自动攻击模块附带技能自瞄与自动释放：震波贴近/成群放，打滚与弹射瞄准最近敌人
-function updateAutoSkills(state) {
-  const p = state.player;
-  if (p.autoModule <= 0 || state.phase !== 'running' || hasPendingChoices(state)) return;
-  const target = findNearestEnemy(state, p.x, p.y, 480, p.autoElite);
-  if (!target) return;
-  const dx = target.x - p.x, dy = target.y - p.y;
-  const d = Math.hypot(dx, dy) || 1;
-  const nx = dx / d, ny = dy / d;
-  if (p.ultUnlocked && p.ultCd <= 0 && p.ultChargeT <= 0 && p.ultRecoverT <= 0) {
-    let near = 0;
-    for (const e of state.enemies) {
-      if (!e.dead && (e.entranceT || 0) <= 0 && dist2(e.x, e.y, p.x, p.y) < 240 * 240) near += 1;
-    }
-    if (d < 190 || near >= 3) activateSkill(state, 'ult');
-  }
-  if (p.ultChargeT > 0) return;
-  if (p.rollUnlocked && p.rollCd <= 0 && p.rollT <= 0 && p.dashT <= 0 && d < 210) {
-    activateSkill(state, 'roll', nx, ny);
-  }
-  if (p.dashCd <= 0 && p.dashT <= 0 && d < 230) {
-    activateSkill(state, 'dash', d < 90 ? -nx : nx, d < 90 ? -ny : ny);
   }
 }
 
