@@ -14,6 +14,9 @@ import { pointerToCanvasUV } from './pointer-coordinates.js';
 import { centeredBand, drawFittedText, isPointInteractive, placeCenteredHitbox, resolveSafeRegions, safeBox } from './safe-layout.js';
 import { createScene as createFeedScene } from './scenes/feed.js';
 import * as audio from './game/audio.js';
+import { SKIN_IDS, defaultMeta, evaluateUnlocks } from './game/meta.js';
+
+window.__bootLoaded = true;
 
 const ready = dy.deferFeedReady();
 // 独立网页 / 静态部署时没有宿主容器，进入详情由本地切换场景兜底；在抖音小站宿主内仍走 dy.enterDetail。
@@ -45,14 +48,27 @@ const canvas = document.createElement('canvas');
 document.body.appendChild(canvas);
 const view = { dpr: 0, scale: 1, ox: 0, oy: 0 };
 
+// 手机浏览器地址栏伸缩会改变可视高度，优先跟随 visualViewport，其次用窗口尺寸。
+// 不用页面元素尺寸：互动内容容器里页面元素没有布局，尺寸恒为 0。
+function viewportCssSize() {
+  const vv = window.visualViewport;
+  const w = vv && vv.width > 0 ? vv.width : window.innerWidth;
+  const h = vv && vv.height > 0 ? vv.height : window.innerHeight;
+  return { w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)) };
+}
+
 function applyCanvasSize() {
   const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
-  const nextW = Math.max(1, Math.round(window.innerWidth * nextDpr));
-  const nextH = Math.max(1, Math.round(window.innerHeight * nextDpr));
+  const vp = viewportCssSize();
+  const nextW = Math.max(1, Math.round(vp.w * nextDpr));
+  const nextH = Math.max(1, Math.round(vp.h * nextDpr));
   if (view.dpr === nextDpr && canvas.width === nextW && canvas.height === nextH) return false;
   view.dpr = nextDpr;
   if (canvas.width !== nextW) canvas.width = nextW;
   if (canvas.height !== nextH) canvas.height = nextH;
+  // 显式写回 CSS 尺寸，避免 backing store 与显示框不一致导致的拉伸或裁切
+  canvas.style.width = vp.w + 'px';
+  canvas.style.height = vp.h + 'px';
   view.scale = Math.min(canvas.width / W, canvas.height / H);
   view.ox = (canvas.width - W * view.scale) / 2;
   view.oy = (canvas.height - H * view.scale) / 2;
@@ -114,9 +130,29 @@ function layoutBox(resolved = regions, scene = wanted) {
 }
 
 // ---------------- 共享状态（Feed 和详情页共用） ----------------
-// 云档：最高分、通关次数、最高击败数、出战笑气（0~3）、音量（0~100）。先成功读档，再写入。
+// 云档：最高分、通关次数、最高击败数、出战笑气（0~3）、音量（0~100）
+// 以及图鉴/皮肤/成就（skin、unlockedSkins、achievements、winsByMap）。先成功读档，再写入。
+const LOCAL_RECORDS_KEY = 'naiwa_frog_v22_records';
+function loadLocalRecords() {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_RECORDS_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    return arr.filter(function (r) { return r && typeof r === 'object' && Number.isFinite(r.score) && Number.isFinite(r.time); }).slice(0, 100);
+  } catch (err) { return []; }
+}
+function saveLocalRecords(records) {
+  try { window.localStorage.setItem(LOCAL_RECORDS_KEY, JSON.stringify(records.slice(0, 100))); } catch (err) { /* 容器不支持 localStorage 时仅保留内存记录 */ }
+}
 const progress = createCloudProgress(
-  () => ({ v: 1, best: store.best, wins: store.wins, bestKills: store.bestKills, energy: store.energy, volume: store.volume }),
+  () => ({
+    v: 1, best: store.best, wins: store.wins, bestKills: store.bestKills, bestTime: store.bestTime,
+    energy: store.energy, volume: store.volume,
+    skin: store.skin, unlockedSkins: store.unlockedSkins,
+    achievements: store.achievements, winsByMap: store.winsByMap,
+    autoFire: store.autoFire, killStats: store.killStats,
+  }),
   function (record) {
     const clean = function (v) { return Number.isSafeInteger(v) && v >= 0; };
     if (!record || record.v !== 1 || !clean(record.best) || !clean(record.wins) || !clean(record.bestKills) || !clean(record.energy)) {
@@ -124,16 +160,76 @@ const progress = createCloudProgress(
     }
     const validVol = Number.isSafeInteger(record.volume) && record.volume >= 0 && record.volume <= 100;
     if (record.volume !== undefined && !validVol) throw new Error('无效的存档');
+    const validTime = Number.isFinite(record.bestTime) && record.bestTime >= 0 && record.bestTime < 86400;
+    if (record.bestTime !== undefined && !validTime) throw new Error('无效的存档');
     let changed = false;
     if (record.best > store.best) { store.best = record.best; changed = true; }
     if (record.wins > store.wins) { store.wins = record.wins; changed = true; }
     if (record.bestKills > store.bestKills) { store.bestKills = record.bestKills; changed = true; }
+    if (validTime && record.bestTime > store.bestTime) { store.bestTime = record.bestTime; changed = true; }
     const energy = Math.min(3, record.energy);
     if (energy > store.energy) { store.energy = energy; changed = true; }
     if (validVol && record.volume !== store.volume) {
       store.volume = record.volume;
       audio.setVolume(store.volume);
       changed = true;
+    }
+    // 兼容旧档：新字段缺失时使用默认值；存在时校验后按“只增不减”合并
+    // 旧档 winsByMap 长度为 3，新版本扩展到 6 张地图，读取时自动补齐
+    if (record.winsByMap !== undefined) {
+      if (!Array.isArray(record.winsByMap) || (record.winsByMap.length !== 3 && record.winsByMap.length !== 6) || !record.winsByMap.every(clean)) {
+        throw new Error('无效的存档');
+      }
+      if (!Array.isArray(store.winsByMap)) store.winsByMap = [0, 0, 0, 0, 0, 0];
+      while (store.winsByMap.length < 6) store.winsByMap.push(0);
+      for (let i = 0; i < record.winsByMap.length; i++) {
+        if (record.winsByMap[i] > store.winsByMap[i]) {
+          store.winsByMap[i] = record.winsByMap[i];
+          changed = true;
+        }
+      }
+    }
+    if (record.unlockedSkins !== undefined) {
+      if (!Array.isArray(record.unlockedSkins)) throw new Error('无效的存档');
+      for (const id of record.unlockedSkins) {
+        if (typeof id !== 'string' || SKIN_IDS.indexOf(id) === -1) throw new Error('无效的存档');
+        if (store.unlockedSkins.indexOf(id) === -1) {
+          store.unlockedSkins.push(id);
+          changed = true;
+        }
+      }
+    }
+    if (record.skin !== undefined) {
+      if (typeof record.skin !== 'string' || SKIN_IDS.indexOf(record.skin) === -1) throw new Error('无效的存档');
+      if (store.unlockedSkins.indexOf(record.skin) !== -1 && store.skin !== record.skin) {
+        store.skin = record.skin;
+        changed = true;
+      }
+    }
+    if (record.achievements !== undefined) {
+      if (!record.achievements || typeof record.achievements !== 'object' || Array.isArray(record.achievements)) {
+        throw new Error('无效的存档');
+      }
+      for (const key of Object.keys(record.achievements)) {
+        const val = record.achievements[key];
+        if (val !== true && val !== false) throw new Error('无效的存档');
+        if (val === true && store.achievements[key] !== true) {
+          store.achievements[key] = true;
+          changed = true;
+        }
+      }
+    }
+    if (record.autoFire !== undefined) {
+      if (typeof record.autoFire !== 'boolean') throw new Error('无效的存档');
+      if (record.autoFire !== store.autoFire) { store.autoFire = record.autoFire; changed = true; }
+    }
+    if (record.killStats !== undefined) {
+      if (!record.killStats || typeof record.killStats !== 'object' || Array.isArray(record.killStats)) throw new Error('无效的存档');
+      if (!store.killStats || typeof store.killStats !== 'object') store.killStats = {};
+      for (const key of Object.keys(record.killStats)) {
+        if (!clean(record.killStats[key])) throw new Error('无效的存档');
+        if (record.killStats[key] > (store.killStats[key] || 0)) { store.killStats[key] = record.killStats[key]; changed = true; }
+      }
     }
     if (changed) invalidate();
   }
@@ -143,13 +239,42 @@ const store = {
   best: 0,
   wins: 0,
   bestKills: 0,
+  bestTime: 0,
   energy: 0,
   volume: 70,
+  autoFire: true,
+  nickname: '奶蛙特工',
+  ...defaultMeta(),
+  records: loadLocalRecords(),
+  // 云端目前只有“玩家自己的存档”，没有公共全服榜能力；这里明确标记，界面不会伪装成全服排名。
+  cloudLeaderboard: { available: false, note: '当前仅支持本机存档，未接入公共全服榜' },
+  setAutoFire(v) {
+    this.autoFire = !!v;
+    progress.changed();
+    return this.autoFire;
+  },
+  getLeaderboard() {
+    if (!Array.isArray(this.records)) this.records = [];
+    return this.records.slice().sort(function (a, b) {
+      return (b.score || 0) - (a.score || 0) || (b.time || 0) - (a.time || 0) || (b.timestamp || 0) - (a.timestamp || 0);
+    });
+  },
+  getRecentRecords(limit) {
+    if (!Array.isArray(this.records)) this.records = [];
+    return this.records.slice().sort(function (a, b) { return (b.timestamp || 0) - (a.timestamp || 0); }).slice(0, limit || 10);
+  },
   setVolume(v) {
     this.volume = Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
     audio.setVolume(this.volume);
     progress.changed();
     return this.volume;
+  },
+  setSkin(id) {
+    if (this.unlockedSkins.indexOf(id) === -1) return false;
+    if (this.skin === id) return false;
+    this.skin = id;
+    progress.changed();
+    return true;
   },
   start() { return progress.start(); },
   addEnergy() {
@@ -166,17 +291,71 @@ const store = {
     }
     return spent;
   },
-  // 一局结束时记录：返回是否刷新最高分，供结算页展示。
+  // 一局结束时记录：返回最高分、最长生存与新解锁（奶氏家族皮肤 / 成就），供结算页展示。
   recordRun(summary) {
     const score = Math.max(0, Math.round(Number(summary && summary.score) || 0));
     const kills = Math.max(0, Math.round(Number(summary && summary.kills) || 0));
-    const won = !!(summary && summary.victory);
+    const time = Math.max(0, Number(summary && summary.time) || 0);
+    // 单局坚持 90 秒记作完成一次地图巡演（用于「三图巡演」成就与旧档兼容）
+    const cleared = time >= 90 || !!(summary && summary.victory);
+    const mapIdx = Math.max(0, Math.min(5, Math.floor(Number(summary && summary.mapIndex) || 0)));
     const prevBest = this.best;
+    const prevBestTime = this.bestTime;
     if (score > this.best) this.best = score;
     if (kills > this.bestKills) this.bestKills = kills;
-    if (won) this.wins += 1;
+    if (time > this.bestTime) this.bestTime = time;
+    if (cleared) {
+      this.wins += 1;
+      if (!Array.isArray(this.winsByMap)) this.winsByMap = [0, 0, 0, 0, 0, 0];
+      while (this.winsByMap.length < 6) this.winsByMap.push(0);
+      this.winsByMap[mapIdx] = (this.winsByMap[mapIdx] || 0) + 1;
+    }
+    // 本地战绩记录（每局单独保存：昵称、分数、时间、击杀、Combo、Heat、Boss、武器、技能、构筑、版本、时间戳）
+    if (!Array.isArray(this.records)) this.records = [];
+    if (!this.killStats || typeof this.killStats !== 'object') this.killStats = {};
+    const ks = summary && summary.killStats && typeof summary.killStats === 'object' ? summary.killStats : {};
+    for (const key of Object.keys(ks)) {
+      const v = Math.max(0, Math.round(Number(ks[key]) || 0));
+      if (v > 0) this.killStats[key] = (this.killStats[key] || 0) + v;
+    }
+    const rec = {
+      id: Date.now() + '-' + Math.floor(Math.random() * 100000),
+      nickname: String((summary && summary.nickname) || this.nickname || '奶蛙特工').slice(0, 12),
+      score: score, time: Math.round(time * 10) / 10, kills: kills,
+      level: Math.max(1, Math.round(Number(summary && summary.level) || 1)),
+      maxCombo: Math.max(0, Math.round(Number(summary && summary.maxCombo) || 0)),
+      maxHeat: Math.max(0, Math.round(Number(summary && summary.maxHeat) || 0)),
+      bossKills: Math.max(0, Math.round(Number(summary && summary.bossKills) || 0)),
+      bossTypes: Array.isArray(summary && summary.bossTypes) ? summary.bossTypes.slice(0, 12) : [],
+      eliteKills: Math.max(0, Math.round(Number(summary && summary.eliteKills) || 0)),
+      storms: Math.max(0, Math.round(Number(summary && summary.storms) || 0)),
+      weapons: Array.isArray(summary && summary.weaponNames) ? summary.weaponNames.slice(0, 2) : [],
+      skills: Array.isArray(summary && summary.skillNames) ? summary.skillNames.slice(0, 3) : [],
+      build: Array.isArray(summary && summary.build) ? summary.build.slice(0, 14) : [],
+      rules: Array.isArray(summary && summary.rules) ? summary.rules.slice(0, 2) : [],
+      version: String((summary && summary.version) || '2.2'),
+      timestamp: Date.now(),
+    };
+    this.records.unshift(rec);
+    if (this.records.length > 100) this.records.length = 100;
+    saveLocalRecords(this.records);
+    const sorted = this.getLeaderboard();
+    const localRank = sorted.findIndex(function (r) { return r.id === rec.id; }) + 1;
+    const prevBestScore = prevBest;
+    const unlock = evaluateUnlocks(this, summary || {});
     progress.changed();
-    return { newBest: score > prevBest, best: this.best };
+    return {
+      newBest: score > prevBest,
+      best: this.best,
+      prevBest: prevBestScore,
+      newBestTime: time > prevBestTime && time >= 1,
+      bestTime: this.bestTime,
+      newSkins: unlock.newSkins,
+      newAchievements: unlock.newAchievements,
+      localRank: localRank > 0 ? localRank : null,
+      recordsCount: sorted.length,
+      record: rec,
+    };
   },
 };
 
@@ -202,6 +381,10 @@ const app = {
   },
   get safe() {
     return (regions || computeRegions(wanted)).safe;
+  },
+  // 当前画布完整可视区域（设计坐标），宽屏/横屏时比 720 设计带更宽，用于把操控贴合屏幕边缘
+  get viewport() {
+    return viewportDesignRect();
   },
   // 非交互 UI（标题/气泡/提示条）按自身 Y 区间取最宽水平居中带，复用已解析的 regions
   centeredBand(yTop, yBottom) {
@@ -281,6 +464,7 @@ function render() {
 function markReady() {
   if (readyCalled || paused || !active || activeName !== wanted || !box) return;
   readyCalled = true;
+  window.__bootDone = true;
   ready();
   setTimeout(function () {
     audio.setVolume(store.volume);
@@ -406,6 +590,9 @@ let enteringDetail = false;
 });
 canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 window.addEventListener('resize', resize);
+// 手机浏览器地址栏收起/展开只会触发 visualViewport 的 resize，需要单独跟随
+if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
+window.addEventListener('orientationchange', function () { setTimeout(resize, 220); });
 let safeAreaSub = null;
 
 function invalidate() {
@@ -442,6 +629,8 @@ async function loadFont() {
 
 // ---------------- 启动 ----------------
 if (typeof dy.setPreferredFramesPerSecond === 'function') dy.setPreferredFramesPerSecond(60);
+// 移动端首帧时地址栏可能仍处于展开状态，稍后再校一次尺寸
+setTimeout(resize, 320);
 safeAreaSub = dy.watchSafeArea(function (next) {
   snapshot = next;
   relayout(applyCanvasSize());

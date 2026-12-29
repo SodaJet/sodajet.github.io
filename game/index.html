@@ -5,10 +5,39 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="openplay-orientation" content="portrait">
 <title>奶蛙特攻队</title>
-<style>html,body{margin:0;height:100%;background:#101218;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}canvas{display:block;width:100%;height:100%}</style>
+<style>html{height:100%}body{margin:0;height:100%;position:fixed;left:0;top:0;right:0;bottom:0;background:#101218;overflow:hidden;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none}canvas{display:block;width:100%;height:100%}</style>
 <script src="douyin-interact-bridge-sdk.js"></script>
+<script>
+(function () {
+  function show(text) {
+    var el = document.getElementById('boot-error');
+    if (!el) {
+      el = document.createElement('pre');
+      el.id = 'boot-error';
+      el.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99;margin:0;padding:10px 12px;max-height:55%;overflow:auto;background:rgba(140,24,36,.94);color:#fff;font:12px/1.45 monospace;white-space:pre-wrap;word-break:break-all';
+      (document.body || document.documentElement).appendChild(el);
+    }
+    el.textContent = '加载出错：\n' + text;
+  }
+  window.__showBootError = show;
+  window.addEventListener('error', function (e) {
+    if (!e) return;
+    if (e.message) show(e.message + (e.filename ? '\n' + e.filename + ':' + e.lineno : ''));
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e && e.reason;
+    show(r && r.stack ? r.stack : String(r));
+  });
+  setTimeout(function () {
+    if (window.__bootDone) return;
+    if (document.getElementById('boot-error')) return;
+    if (!window.__bootLoaded) show('脚本加载超时：main.js 没能加载完成，可能是网络问题，请刷新重试');
+    else show('首屏绘制超时：脚本已加载但画面没有画出来，请刷新重试');
+  }, 6000);
+})();
+</script>
 </head>
 <body>
-<script type="module" src="main.js"></script>
+<script type="module" src="main.js" onerror="window.__showBootError && window.__showBootError('main.js 加载失败')"></script>
 </body>
 </html>

@@ -156,6 +156,20 @@ export function drawIcon(ctx, name, cx, cy, s, fill = C.cream, accent = C.coral)
     ctx.moveTo(cx + s * 0.3, cy - s * 0.3); ctx.lineTo(cx + s * 0.85, cy + s * 0.3);
     ctx.moveTo(cx + s * 0.85, cy - s * 0.3); ctx.lineTo(cx + s * 0.3, cy + s * 0.3);
     ctx.strokeStyle = C.outline; ctx.lineWidth = lw * 0.8; ctx.lineCap = 'round'; ctx.stroke();
+  } else if (name === 'book') {
+    // 图鉴：摊开的书页
+    rr(ctx, cx - s * 0.85, cy - s * 0.62, s * 0.82, s * 1.26, s * 0.14);
+    paint(ctx, fill, C.outline, lw);
+    rr(ctx, cx + s * 0.03, cy - s * 0.62, s * 0.82, s * 1.26, s * 0.14);
+    paint(ctx, fill, C.outline, lw);
+    ctx.strokeStyle = C.outline; ctx.lineWidth = lw * 0.7; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - s * 0.5); ctx.lineTo(cx, cy + s * 0.55);
+    ctx.moveTo(cx - s * 0.62, cy - s * 0.26); ctx.lineTo(cx - s * 0.24, cy - s * 0.26);
+    ctx.moveTo(cx - s * 0.62, cy + s * 0.04); ctx.lineTo(cx - s * 0.24, cy + s * 0.04);
+    ctx.moveTo(cx + s * 0.24, cy - s * 0.26); ctx.lineTo(cx + s * 0.62, cy - s * 0.26);
+    ctx.moveTo(cx + s * 0.24, cy + s * 0.04); ctx.lineTo(cx + s * 0.62, cy + s * 0.04);
+    ctx.stroke();
   } else if (name === 'arrow') {
     ctx.beginPath();
     ctx.moveTo(cx - s * 0.8, cy);
