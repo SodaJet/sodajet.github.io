@@ -2,7 +2,8 @@
 // 收集奶滴升级选强化，撑到 1:30 击败咕噜蛙王。所有状态保存在 shared.session.detail，切回 Feed 再回来可续玩。
 
 import {
-  createRun, stepGame, activateSkill, rollUpgradeChoices, applyUpgrade, drainEvents, getRunSummary,
+  createRun, stepGame, activateSkill, activateHeal, rollUpgradeChoices, applyUpgrade, drainEvents, getRunSummary,
+  canRerollUpgrade, rerollUpgradeChoices, getSynergyReview,
   getSkillCds, SKILL_INFO, ACTS, MAP_MECHS, UPGRADES, BIOMES, CHUNK,
   WEAPONS, WEAPON_ORDER, RULES, AFFIXES, BOSS_NAMES, hasPendingChoices, describeUpgrade,
   VERSION, STORM_WARN, STORM_DUR,
@@ -171,8 +172,10 @@ export function createScene() {
         if (app.isPointInteractive({ x: joyHomeX, y: joyHomeY - dy })) { joyHomeY -= dy; break; }
       }
     }
+    // 回血按钮：左侧摇杆上方，每 20 秒刷新一次
+    const heal = { id: 'heal', x: left + 80, y: bottom - 340, visR: 46, hitR: 58 };
     cache.ctrl = {
-      key, pauseCx, pauseCy, pauseHit, buttons,
+      key, pauseCx, pauseCy, pauseHit, buttons, heal,
       joyHomeX, joyHomeY,
       clusterTop: buttons.ult.y - 58,
       clusterLeft: buttons.dash.x - 52,
@@ -243,14 +246,17 @@ export function createScene() {
   function levelLayout() {
     const safe = app.safe || app.box;
     const chKey = detail.choices.map(function (c) { return c.id; }).join(',');
-    const key = safeKey('level' + (detail.run ? detail.run.level : 0) + ':' + chKey);
+    const rerollLeft = detail.run ? (detail.run.rerollsLeft || 0) : 0;
+    const showReroll = !!(detail.run && canRerollUpgrade(detail.run));
+    const key = safeKey('level' + (detail.run ? detail.run.level : 0) + ':' + chKey + ':' + rerollLeft + ':' + (showReroll ? 1 : 0));
     if (cache.level && cache.level.key === key) return cache.level;
     const cx = (safe.left + safe.right) / 2;
     const top = safe.top, bottom = safe.bottom;
     const safeH = bottom - top;
     const band = app.centeredBand(top, bottom);
     const cardH = 150, gap = 18, headH = 100, footH = 54;
-    const blockH = headH + 40 + 3 * cardH + 2 * gap + footH;
+    // 固定预留换牌按钮与底部说明区，换牌后卡牌位置不跳动，避免点击穿透
+    const blockH = headH + 40 + 3 * cardH + 2 * gap + footH + 76;
     const blockTop = top + Math.max(14, (safeH - blockH) / 2);
     const titleY = blockTop + 44;
     const subY = blockTop + 98;
@@ -267,7 +273,18 @@ export function createScene() {
       });
       cards.push(rectFromHit(hit));
     }
-    cache.level = { key, cx, top, bottom, titleY, subY, cards, noteY: cards[2].y + cardH + 32 };
+    const cardsBottom = cards[2].y + cardH;
+    const rerollHit = app.placeCenteredHitbox({
+      width: Math.min(330, Math.max(190, band.width - 36)),
+      height: 62,
+      preferredY: cardsBottom + 16 + 31,
+      hardMinWidth: 170,
+      minHeight: 58,
+      avoidGap: 8,
+    });
+    const reroll = rectFromHit(rerollHit);
+    const noteY = reroll.y + reroll.h + 28;
+    cache.level = { key, cx, top, bottom, titleY, subY, cards, reroll, showReroll, noteY };
     return cache.level;
   }
 
@@ -315,18 +332,19 @@ export function createScene() {
     const safeH = bottom - top;
     const band = app.centeredBand(top, bottom);
     const panelW = Math.min(540, Math.max(280, band.width));
-    const panelH = Math.min(924, safeH - 20);
+    const panelH = Math.min(960, safeH - 20);
     const panelTop = top + Math.max(8, (safeH - panelH) / 2);
     const panelX = cx - panelW / 2;
-    const primaryHit = app.placeCenteredHitbox({ width: Math.min(400, panelW - 56), height: 88, preferredY: panelTop + 798, hardMinWidth: 200, minHeight: 84, bottomGap: 16 });
-    const secondaryHit = app.placeCenteredHitbox({ width: Math.min(290, panelW - 90), height: 62, preferredY: panelTop + 878, hardMinWidth: 170, minHeight: 60, bottomGap: 14 });
+    const primaryHit = app.placeCenteredHitbox({ width: Math.min(400, panelW - 56), height: 88, preferredY: panelTop + 836, hardMinWidth: 200, minHeight: 84, bottomGap: 16 });
+    const secondaryHit = app.placeCenteredHitbox({ width: Math.min(290, panelW - 90), height: 62, preferredY: panelTop + 914, hardMinWidth: 170, minHeight: 60, bottomGap: 14 });
     cache.result = {
       key, cx, panelX, panelTop, panelW, panelH, band,
       heroY: panelTop + 126, ribbonY: panelTop + 8, titleY: panelTop + 218, scoreLabelY: panelTop + 252,
       scoreY: panelTop + 292, recordY: panelTop + 336, statsY: panelTop + 396, statsY2: panelTop + 458, statsY3: panelTop + 520,
-      infoY: panelTop + 586, buildY: panelTop + 622, unlockY: panelTop + 676, rankY: panelTop + 704,
+      infoY: panelTop + 586, buildY: panelTop + 622, synergyY: panelTop + 670, hintY: panelTop + 692,
+      unlockY: panelTop + 718, rankY: panelTop + 746,
       primary: rectFromHit(primaryHit), secondary: rectFromHit(secondaryHit),
-      rankHit: { x: cx - 140, y: panelTop + 696, w: 280, h: 42 },
+      rankHit: { x: cx - 140, y: panelTop + 746, w: 280, h: 42 },
     };
     return cache.result;
   }
@@ -896,9 +914,39 @@ export function createScene() {
         case 'heal':
           if (ev.value > 0) {
             addText(run.player.x, run.player.y - 56, '+' + ev.value + ' 生命', '#B9F2A8', 28, 0.9);
-            addBurst(run.player.x, run.player.y, 4, ['#FF6B7A', '#FF8FB1', '#FFF7E3'], 0.65, 'front', 'heart');
+            addBurst(run.player.x, run.player.y, ev.button ? 9 : 4, ['#FF6B7A', '#FF8FB1', '#FFF7E3', '#B9F2A8'], ev.button ? 1.0 : 0.65, 'front', 'heart');
+            addGroundRing(run.player.x, run.player.y, 20, 96, 9, '#B9F2A8', 0.42, true);
             audio.playSfx('heal');
           }
+          break;
+        case 'thunder': {
+          const pts = ev.points || [];
+          for (let i = 0; i < pts.length - 1; i++) {
+            fx.lines.push({ x1: pts[i].x, y1: pts[i].y, x2: pts[i + 1].x, y2: pts[i + 1].y, t: 0, life: 0.22 });
+          }
+          if (pts.length > 1) {
+            const last = pts[pts.length - 1];
+            addImpact(last.x, last.y, 18, '#BFF3FF');
+            addBurst(last.x, last.y, 5, ['#8ADFFF', '#FFFFFF', '#FFE27A'], 0.8, 'front', 'star');
+          }
+          audio.playSfx('hit');
+          break;
+        }
+        case 'nova':
+          addGroundRing(ev.x, ev.y, ev.radius, -ev.radius, 14, '#BFF3FF', 0.5, true);
+          addGroundRing(ev.x, ev.y, ev.radius * 0.8, -ev.radius * 0.8, 8, '#FFFFFF', 0.38, false);
+          addBurst(ev.x, ev.y, 10, ['#BFF3FF', '#FFFFFF', '#8ADFFF'], 1.1, 'front', 'star');
+          audio.playSfx('bubble_block');
+          break;
+        case 'revive':
+          pushBanner('免死复活！', '回复 60% 生命并震开周围敌人', 2.0, 'teal');
+          addGroundRing(ev.x, ev.y, 260, -260, 16, '#FFE27A', 0.55, true);
+          addGroundRing(ev.x, ev.y, 170, -170, 10, '#FFF7E3', 0.42, false);
+          addBurst(ev.x, ev.y, 16, ['#FFE27A', '#FFF7E3', '#FF8FB1', '#B9F2A8'], 1.2, 'front', 'star');
+          addImpact(ev.x, ev.y - 20, 34, '#FFE27A');
+          fx.flash = Math.max(fx.flash, 0.2);
+          fx.zoomPunch = Math.max(fx.zoomPunch, 0.4);
+          audio.playSfx('heal');
           break;
         case 'pickup': audio.playSfx('pickup'); break;
         case 'buffPickup':
@@ -1007,6 +1055,14 @@ export function createScene() {
             audio.playSfx('dash');
           }
           break;
+        case 'dashPadLink':
+          audio.playSfx('boing');
+          addGroundRing(ev.x, ev.y, 30, 230, 20, '#8ADFFF', 0.52, true);
+          addBurst(ev.x, ev.y, 12, [C.sky, C.mint, C.yellow, C.cream], 1.25, 'front');
+          addComicWord('连携弹飞!', ev.x, ev.y - 112, 32, -0.05, C.sky, 0.9);
+          fx.hitStop = Math.max(fx.hitStop, 0.045);
+          fx.zoomPunch = Math.max(fx.zoomPunch, 0.42);
+          break;
         case 'padBounce':
           audio.playSfx('boing');
           addGroundRing(ev.x, ev.y, 26, ev.kind === 'soda' ? 200 : 170, 18, ev.kind === 'soda' ? '#FF9FC4' : '#9BEA94', 0.48, true);
@@ -1057,6 +1113,7 @@ export function createScene() {
             addBurst(run.player.x, run.player.y, 16, [C.yellow, C.yellowHi, C.mint, C.sky, C.coral], 1.15, 'front', 'star');
             addBubbleBurst(run.player.x, run.player.y, 8, 1.0);
             addComicWord('升级啦！', run.player.x, run.player.y - 130, 36, -0.04, C.yellowHi, 0.72);
+            addText(run.player.x, run.player.y - 76, '生命上限 +4', '#FF9FC4', 22, 0.85);
             audio.playSfx('levelup');
           }
           break;
@@ -1635,7 +1692,9 @@ export function createScene() {
   function useSkill(id) {
     const run = detail.run;
     if (!run) return false;
-    if (activateSkill(run, id)) {
+    const moveX = joy ? joy.dx : run.player.moveX;
+    const moveY = joy ? joy.dy : run.player.moveY;
+    if (activateSkill(run, id, moveX, moveY)) {
       fx.buttonPulse[id] = 0.22;
       if (app.vibrate) app.vibrate();
       processEvents();
@@ -1675,6 +1734,17 @@ export function createScene() {
     if (hitCircle(p, b.dash.x, b.dash.y, b.dash.hitR)) { useSkill('dash'); return; }
     if (hitCircle(p, b.roll.x, b.roll.y, b.roll.hitR)) { useSkill('roll'); return; }
     if (hitCircle(p, b.ult.x, b.ult.y, b.ult.hitR)) { useSkill('ult'); return; }
+    if (hitCircle(p, ctl.heal.x, ctl.heal.y, ctl.heal.hitR)) {
+      if (activateHeal(run)) {
+        fx.buttonPulse.heal = 0.22;
+        if (app.vibrate) app.vibrate();
+      } else {
+        fx.denied.heal = 0.38;
+        audio.playSfx('tap');
+      }
+      app.invalidate();
+      return;
+    }
     if (joy) return;
     const safe = app.safe || app.box;
     const vp = app.viewport || safe;
@@ -1811,6 +1881,25 @@ export function createScene() {
 
   function onLevelDown(p) {
     const L = levelLayout();
+    // 换牌按钮优先命中并拦截本次点击：不穿透到卡牌或攻击键，连点也不会多扣次数
+    if (hitRect(p, L.reroll)) {
+      const run = detail.run;
+      if (!run || !canRerollUpgrade(run)) return;
+      const next = rerollUpgradeChoices(run, detail.choices, 3);
+      if (!next) {
+        audio.playSfx('tap');
+        app.invalidate();
+        return;
+      }
+      detail.choices = next;
+      detail.cardIndex = 0;
+      fx.cardT = 0;
+      cache.level = null;
+      audio.playSfx('choose');
+      if (app.vibrate) app.vibrate();
+      app.invalidate();
+      return;
+    }
     for (let i = 0; i < L.cards.length; i++) {
       if (hitRect(p, L.cards[i])) {
         pickUpgrade(i);
@@ -3069,6 +3158,41 @@ export function createScene() {
     }
   }
 
+  function drawHealButton(ctx, b, run, t) {
+    const p = run.player;
+    const cd = Math.max(0, p.healCd || 0);
+    const full = p.hp >= p.maxHp;
+    const ready = cd <= 0 && !full;
+    const pulse = fx.buttonPulse.heal || 0;
+    const denied = fx.denied.heal || 0;
+    const R = b.visR * (1 + pulse * 0.5 + (ready ? Math.sin(t * 4.2) * 0.025 : 0));
+    const ox = denied > 0 ? Math.sin(t * 60) * 4 : 0;
+    ctx.save();
+    ctx.translate(ox, 0);
+    circlePath(ctx, b.x, b.y + 5, R);
+    ctx.fillStyle = 'rgba(43,33,64,0.28)'; ctx.fill();
+    circlePath(ctx, b.x, b.y, R);
+    ctx.fillStyle = ready ? '#D6F8DF' : 'rgba(255,247,227,0.62)'; ctx.fill();
+    ctx.strokeStyle = C.outline; ctx.lineWidth = 5.5; ctx.stroke();
+    if (cd > 0) {
+      // 冷却进度弧（20 秒刷新）
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, R - 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - cd / 20));
+      ctx.strokeStyle = 'rgba(255,212,59,0.92)'; ctx.lineWidth = 6.5; ctx.lineCap = 'round'; ctx.stroke();
+      ctx.fillStyle = 'rgba(43,33,64,0.42)';
+      circlePath(ctx, b.x, b.y, R - 3); ctx.fill();
+    }
+    drawIcon(ctx, 'heart', b.x, b.y - 9, 15, ready ? C.coral : '#D8CBE6', ready ? C.coral : '#D8CBE6');
+    if (cd > 0) {
+      drawText(ctx, Math.ceil(cd) + 's', b.x, b.y + 15, 21, app.font, C.cream, C.outline, 4.5);
+    } else if (full) {
+      drawText(ctx, '满', b.x, b.y + 15, 19, app.font, C.outline, null, 0);
+    } else {
+      drawText(ctx, '回血', b.x, b.y + 15, 18, app.font, C.outline, null, 0);
+    }
+    ctx.restore();
+  }
+
   function drawControls(ctx, run) {
     const ctl = controlLayout();
     const cds = getSkillCds(run.player);
@@ -3114,6 +3238,8 @@ export function createScene() {
       drawText(ctx, '拖动摇杆', gx, gy + 88, 21, app.font, C.cream, C.outline, 4.5);
     }
 
+    // 回血按钮（左侧摇杆上方，20 秒刷新一次）
+    drawHealButton(ctx, ctl.heal, run, t);
     // 右侧按键群（先画后排，再画大号攻击键；攻击键开局即显示可用）
     const order = ['dash', 'ult', 'roll', 'attack'];
     for (const id of order) drawActionButton(ctx, ctl.buttons[id], id, run, cds, t);
@@ -3130,6 +3256,8 @@ export function createScene() {
       tip = '连续命中怪物累积 Combo · 2.5 秒不命中会逐渐清零';
     } else if (!p.rollUnlocked && !p.ultUnlocked) {
       tip = '主动技能改为升级自动解锁：3 级打滚 · 6 级大笑震波';
+    } else if (p.hp < p.maxHp * 0.55 && p.healCd <= 0) {
+      tip = '血少了点左侧「回血」按钮，每 20 秒刷新一次';
     } else if (p.autoModule > 0) {
       tip = '自动攻击模块：自动普攻；技能仍需手动点，会自动瞄准最近敌人';
     } else if ((p.rollUnlocked && p.rollCd <= 0 && !p.comboMaxRollTip) || (p.ultUnlocked && p.ultCd <= 0 && !p.comboMaxUltTip)) {
@@ -3518,7 +3646,7 @@ export function createScene() {
         fontSize: 33, minFontSize: 22, fontFamily: app.font, maxLines: 1, textAlign: 'left',
       });
       // 等级胶囊（小贴纸）
-      const chipText = def.kind === 'weapon' ? '新武器' : def.kind === 'evolve' ? '进化！' : def.kind === 'skill' ? '解锁' : def.kind === 'auto' ? '自动模块' : def.repeatable ? '回复' : 'Lv.' + def.level + ' → ' + def.nextLevel;
+      const chipText = def.gold ? '★ Lv.' + def.level + ' → ' + def.nextLevel : def.kind === 'weapon' ? '新武器' : def.kind === 'evolve' ? '进化！' : def.kind === 'skill' ? '解锁' : def.kind === 'auto' ? '自动模块' : def.repeatable ? '回复' : 'Lv.' + def.level + ' → ' + def.nextLevel;
       const chipCx = x + w - chipW / 2 - 22, chipCy = cy - 27;
       ctx.save();
       ctx.translate(chipCx, chipCy);
@@ -3526,21 +3654,36 @@ export function createScene() {
       rr(ctx, -chipW / 2 - 3, -19 - 3, chipW + 6, 38 + 6, 22);
       ctx.fillStyle = '#FFFDF6'; ctx.fill();
       ctx.strokeStyle = C.outline; ctx.lineWidth = 3.5; ctx.stroke();
-      pill(ctx, 0, 0, chipW, 36, def.repeatable ? C.mint : C.yellow, C.outline, 4.5);
+      pill(ctx, 0, 0, chipW, 36, def.gold ? '#FFE27A' : def.repeatable ? C.mint : C.yellow, C.outline, 4.5);
       drawText(ctx, chipText, 0, 1, 19, app.font, C.outline, null, 0);
       ctx.restore();
-      // 描述
+      // 描述：选下这张卡会让组合首次激活时，压缩原文并突出「选后激活」预告条
+      const hasSyn = !!def.synergy;
       ctx.fillStyle = C.outline;
-      app.drawFittedText(ctx, def.desc, x + 142, cy + 28, Math.max(40, w - 142 - 30), 60, {
-        fontSize: 24, minFontSize: 17, fontFamily: app.font, lineHeight: 1.15, maxLines: 2, textAlign: 'left',
+      app.drawFittedText(ctx, def.desc, x + 142, hasSyn ? cy + 8 : cy + 28, Math.max(40, w - 142 - 30), hasSyn ? 24 : 60, {
+        fontSize: hasSyn ? 20 : 24, minFontSize: hasSyn ? 13 : 17, fontFamily: app.font, lineHeight: 1.15, maxLines: hasSyn ? 1 : 2, textAlign: 'left',
       });
-      // 右下角小贴纸星
-      starPath(ctx, x + w - 38, y + h - 30, 12, 5.2, 5, -Math.PI / 2 + 0.3);
-      paint(ctx, def.accent, C.outline, 3.2);
+      if (hasSyn) {
+        const spW = Math.max(120, w - 142 - 24), spH = 30;
+        const spY = y + h - 36;
+        rr(ctx, x + 142, spY - spH / 2, spW, spH, 15);
+        paint(ctx, '#FFE27A', def.accent, 2.6);
+        app.drawFittedText(ctx, '选后激活：' + def.synergy.name + ' · ' + def.synergy.short, x + 142 + spW / 2, spY + 1, spW - 16, 22, {
+          fontSize: 17, minFontSize: 11, fontFamily: app.font, maxLines: 1,
+        });
+      } else {
+        // 右下角小贴纸星
+        starPath(ctx, x + w - 38, y + h - 30, 12, 5.2, 5, -Math.PI / 2 + 0.3);
+        paint(ctx, def.accent, C.outline, 3.2);
+      }
       // 小气泡
       circlePath(ctx, x + w - 66, y + 26, 9); ctx.strokeStyle = 'rgba(255,255,255,0.72)'; ctx.lineWidth = 3.5; ctx.stroke();
       circlePath(ctx, x + w - 50, y + 44, 5); ctx.stroke();
       ctx.restore();
+    }
+    if (L.showReroll && canRerollUpgrade(run)) {
+      const left = run.rerollsLeft || 0;
+      button(ctx, app, L.reroll, '换牌（本局剩 ' + left + ' 次）', { color: 'mint', icon: 'star', fontSize: 27, minFontSize: 18 });
     }
     drawText(ctx, '每次强化还会回 6 点生命 · 贴纸越贴越强', L.cx, L.noteY, 21, app.font, 'rgba(255,247,227,0.9)', C.outline, 4.5);
   }
@@ -3734,6 +3877,18 @@ export function createScene() {
     app.drawFittedText(ctx, buildLine2, m.cx, m.buildY + 23, m.panelW - 44, 24, {
       fontSize: 17, minFontSize: 11, fontFamily: app.font, maxLines: 1, fill: C.outlineSoft,
     });
+    // 本局复盘：最终激活的组合（无组合不占行）+ 至多一条可成型的“下局试试”
+    const synReview = getSynergyReview(run);
+    if (synReview.active.length) {
+      app.drawFittedText(ctx, '本局组合：' + synReview.active.map(function (s) { return s.name; }).join(' / '), m.cx, m.synergyY, m.panelW - 44, 24, {
+        fontSize: 19, minFontSize: 12, fontFamily: app.font, maxLines: 1, fill: '#B4531A',
+      });
+    }
+    if (synReview.hint) {
+      app.drawFittedText(ctx, synReview.hint, m.cx, m.hintY, m.panelW - 44, 24, {
+        fontSize: 17, minFontSize: 11, fontFamily: app.font, maxLines: 1, fill: C.outlineSoft,
+      });
+    }
 
     // 新解锁：奶氏家族皮肤 / 成就
     if (ri && ((ri.newSkins && ri.newSkins.length) || (ri.newAchievements && ri.newAchievements.length))) {

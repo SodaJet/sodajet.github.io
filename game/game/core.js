@@ -130,7 +130,7 @@ export const WEAPONS = {
     id: 'pistol', name: '奶泡手枪', short: '手枪', color: '#FFD43B', accent: '#FF9F43', icon: 'rate',
     desc: '精准单发 · 射速中等 · 单发高伤，适合精准点杀',
     evoName: '双管奶泡炮', evoDesc: '双发平行齐射并额外穿透 1 个敌人',
-    dmg: 24, interval: 0.36, speed: 820, r: 11, pierce: 0,
+    dmg: 20, interval: 0.40, speed: 820, r: 11, pierce: 0,
   },
   triple: {
     id: 'triple', name: '三连奶泡', short: '三连', color: '#7EDBFF', accent: '#4FB6FF', icon: 'multi',
@@ -286,6 +286,21 @@ export const UPGRADES = [
     apply(p) { p.luckyLevel += 1; },
   },
   {
+    id: 'thunder', name: '连锁闪电', color: '#8ADFFF', accent: '#4FB6FF', icon: 'rate', max: 3, tag: 'thunder',
+    desc: (lv) => '每 ' + Math.max(1.2, 2.7 - lv * 0.25).toFixed(1) + ' 秒自动降下连锁闪电，弹跳 ' + lv + ' 次（' + (20 + lv * 14) + ' 伤害）',
+    apply(p) { p.thunderLevel += 1; p.thunderCd = Math.min(p.thunderCd || 1.2, 1.0); },
+  },
+  {
+    id: 'nova', name: '冰冻新星', color: '#BFF3FF', accent: '#58B7FF', icon: 'zen', max: 3, tag: 'nova',
+    desc: (lv) => '每 ' + (7.5 - lv).toFixed(1) + ' 秒释放冰冻新星：范围 ' + (150 + lv * 28) + '，伤害 ' + (16 + lv * 12) + ' 并减速',
+    apply(p) { p.novaLevel += 1; p.novaCd = Math.min(p.novaCd || 1.5, 1.2); },
+  },
+  {
+    id: 'revive', name: '复活机会', color: '#FFE27A', accent: '#FF9B4A', icon: 'tank', max: 1, tag: 'revive',
+    desc: '致命伤害时免死一次：回复 60% 生命并震开周围敌人',
+    apply(p) { p.reviveLeft = 1; },
+  },
+  {
     id: 'magnet', name: '幸运奶糖', color: '#FFB347', accent: '#FF8A2A', icon: 'magnet', max: 3, tag: 'magnet',
     desc: '拾取范围 +30%，经验获取 +12%',
     apply(p) { p.magnet *= 1.30; p.xpMult *= 1.12; },
@@ -305,6 +320,31 @@ const FALLBACKS = [
   },
 ];
 
+// ---------------- 武器 × 被动 组合（组合后触发额外效果，卡面会标注） ----------------
+export const SYNERGIES = [
+  { id: 'icePool', name: '冰霜粘液', short: '粘液减速更强、持续更久', a: ['weapon', 'spray'], b: ['passive', 'frost'], desc: '喷罐粘液减速更强、持续更久' },
+  { id: 'blastShot', name: '爆裂散射', short: '爆炸范围 +30%，伤害 +10%', a: ['weapon', 'triple'], b: ['passive', 'blast'], desc: '三连奶泡爆炸范围 +30%、爆炸伤害 +10%' },
+  { id: 'spinPierce', name: '回旋穿透', short: '回旋伤害 +12%，体积 +15%', a: ['weapon', 'boomerang'], b: ['passive', 'pierce'], desc: '回旋奶泡伤害 +12%、体积 +15%' },
+  { id: 'chainBounce', name: '连锁弹射', short: '多弹 1 次', a: ['weapon', 'bounce'], b: ['passive', 'shock'], desc: '弹射奶泡额外弹射 +1 次' },
+  { id: 'rapidPistol', name: '连发手枪', short: '手枪射速 +15%', a: ['weapon', 'pistol'], b: ['passive', 'rate'], desc: '奶泡手枪射速 +15%' },
+  { id: 'orbitGuard', name: '双环护体', short: '环绕伤害 +30%，转得更快', a: ['passive', 'orbit'], b: ['passive', 'guard'], desc: '环绕奶滴伤害 +30%、转速更快' },
+];
+const SYNERGY_BY_ID = {};
+for (const s of SYNERGIES) SYNERGY_BY_ID[s.id] = s;
+function reqMet(state, req) {
+  if (req[0] === 'weapon') return state.player.weapons.some((w) => w.id === req[1]);
+  return (state.upgrades[req[1]] || 0) > 0;
+}
+export function synergyActive(state, id) {
+  const s = SYNERGY_BY_ID[id];
+  return !!s && reqMet(state, s.a) && reqMet(state, s.b);
+}
+export function activeSynergies(state) {
+  const out = [];
+  for (const s of SYNERGIES) if (reqMet(state, s.a) && reqMet(state, s.b)) out.push(s);
+  return out;
+}
+
 // 自动攻击模块的强化（稀有）
 const AUTO_UPGRADES = [
   { id: 'auto_rate', name: '自动索敌·射速', color: '#BFF3FF', accent: '#58B7FF', icon: 'rate', max: 2, tag: 'auto_rate', desc: (lv) => '自动攻击射速 +' + (lv * 25) + '%', apply(p) { p.autoRate += 0.25; } },
@@ -318,7 +358,7 @@ const AUTO_UPGRADES = [
 // 外星人与大肥鱼是中级怪：体型更大、血量更厚、伤害更高、刷新更少。
 export const ENEMY_DEFS = {
   bigfish: { r: 52, hp: 120, speed: 52, dmg: 17, xp: 5, score: 42, name: '大肥鱼', tier: 'mid' },
-  bananacat: { r: 25, hp: 22, speed: 132, dmg: 6, xp: 2, score: 20, name: '香蕉猫', tier: 'common' },
+  bananacat: { r: 25, hp: 20, speed: 132, dmg: 6, xp: 2, score: 20, name: '香蕉猫', tier: 'common' },
   kangaroo: { r: 36, hp: 46, speed: 82, dmg: 11, xp: 3, score: 32, name: '肥嘟嘟袋鼠', tier: 'common' },
   alien: { r: 44, hp: 110, speed: 64, dmg: 16, xp: 6, score: 54, name: '外星人你已急哭', tier: 'mid' },
   stickman: { r: 34, hp: 36, speed: 78, dmg: 9, xp: 3, score: 28, name: '木棍人', tier: 'common' },
@@ -412,8 +452,10 @@ function makePlayer() {
     autoModule: 0, autoRange: 460, autoRate: 1, autoDmg: 1, autoElite: false, autoCd: 1.2,
     // 三个主动技能
     dashCd: 0, dashCdMul: 1, dashT: 0, dashSpeed: BASE.dashSpeed, dashDirX: 0, dashDirY: 1, dashHitIds: [],
-    luckyLevel: 0,
+    luckyLevel: 0, healCd: 0,
+    thunderLevel: 0, thunderCd: 1.2, novaLevel: 0, novaCd: 1.5, reviveLeft: 0,
     rollUnlocked: false, rollCd: 0, rollT: 0, rollWaveTimer: 0, rollWavesLeft: 0, rollDirX: 0, rollDirY: 1,
+    skillLinkT: 0, rollLink: false,
     ultUnlocked: false, ultCd: 0, ultChargeT: 0, ultChargeDur: BASE.ultCharge, ultRecoverT: 0,
     // 兼容旧绘制分支（不激活）
     slankT: 0, rageT: 0, slankCd: 0, rageCd: 0, tiredT: 0,
@@ -832,6 +874,17 @@ function updateMechanisms(state, dt) {
     if (m.pulse > 0) m.pulse = Math.max(0, m.pulse - dt);
     const d = Math.hypot(p.x - m.x, p.y - m.y);
     const inside = d < m.r + p.r * 0.2;
+    if ((m.kind === 'lily' || m.kind === 'soda') && p.dashT > 0 && d < m.r + p.r * 0.6 && m.cd <= 0) {
+      p.dashT = 0;
+      p.skillLinkT = 0.9;
+      p.invuln = Math.max(p.invuln, 0.42);
+      state.events.push({ type: 'dashPadLink', kind: m.kind, x: m.x, y: m.y, dx: p.dashDirX, dy: p.dashDirY });
+      triggerBouncePad(state, m);
+      p.padT = 0.24;
+      p.padVx = p.dashDirX * 980;
+      p.padVy = p.dashDirY * 980;
+      continue;
+    }
     if (m.kind === 'mud' || m.kind === 'syrup' || m.kind === 'wind') {
       if (inside !== m.wasIn) {
         m.wasIn = inside;
@@ -864,6 +917,7 @@ export function createRun(opts = {}) {
     eliteKills: 0, eliteSpawned: false, eliteTimer: 26,
     eventsTriggered: 0, nextEventAt: 34, event: null,
     level: 1, xp: 0, xpNeed: xpNeedFor(1), pendingLevelUps: 0, pendingRare: 0, upgrades: {}, firstUpgradeDone: false,
+    rerollsLeft: 1,
     player: makePlayer(),
     enemies: [], bullets: [], enemyBullets: [], pickups: [], events: [], hazards: [], peels: [],
     mechanisms: [], breakables: [], caches: [],
@@ -964,6 +1018,59 @@ function makeStaticCard(def, state) {
   };
 }
 
+// 选卡预告：只有选下这张卡会让组合从「未激活」变为「激活」时才返回，不修改状态、不消耗随机数
+export function previewSynergyForCard(state, card) {
+  if (!state || !card) return null;
+  let req = null;
+  if (card.kind === 'weapon' || card.kind === 'weaponUp' || card.kind === 'evolve') {
+    const wid = card.id.indexOf('w:') === 0 ? card.id.slice(2) : card.id.indexOf('wup:') === 0 ? card.id.slice(4) : card.id.slice(5);
+    req = ['weapon', wid];
+  } else if (card.kind === 'passive' && UPGRADE_BY_ID[card.id]) {
+    req = ['passive', card.id];
+  }
+  if (!req) return null;
+  for (const s of SYNERGIES) {
+    if (synergyActive(state, s.id)) continue; // 已生效的组合，普通升阶不再重复提示首次激活
+    const other = (s.a[0] === req[0] && s.a[1] === req[1]) ? s.b
+      : (s.b[0] === req[0] && s.b[1] === req[1]) ? s.a : null;
+    if (!other || !reqMet(state, other)) continue;
+    return { id: s.id, name: s.name, short: s.short, desc: s.desc };
+  }
+  return null;
+}
+
+// 为卡面标注可触发的武器×被动组合（复用同一判定来源）
+function attachCardSynergies(state, list) {
+  for (const c of list) {
+    const syn = previewSynergyForCard(state, c);
+    if (syn) c.synergy = syn;
+  }
+  return list;
+}
+
+// 结算复盘：本局最终激活的组合 + 至多一条可成型的“下局试试”提示（复用同一组合判定）
+export function getSynergyReview(state) {
+  if (!state || !state.player) return { active: [], hint: null };
+  const active = [];
+  for (const s of SYNERGIES) {
+    if (synergyActive(state, s.id)) active.push({ id: s.id, name: s.name, desc: s.desc });
+  }
+  let hint = null;
+  for (const s of SYNERGIES) {
+    if (synergyActive(state, s.id)) continue;
+    const aOn = reqMet(state, s.a);
+    const bOn = reqMet(state, s.b);
+    if (aOn === bOn) continue; // 只持有一个有效组件才算“未成组”
+    const missing = aOn ? s.b : s.a;
+    // 装备槽冲突：已有 2 把武器且缺的是另一把武器时，本局不可能成型，不提示
+    if (missing[0] === 'weapon' && state.player.weapons.length >= 2) continue;
+    const nameOf = (req) => req[0] === 'weapon' ? (WEAPONS[req[1]] ? WEAPONS[req[1]].name : req[1]) : (UPGRADE_BY_ID[req[1]] ? UPGRADE_BY_ID[req[1]].name : req[1]);
+    hint = '下局试试：' + nameOf(s.a) + '＋' + nameOf(s.b);
+    break;
+  }
+  return { active, hint };
+}
+
 function makeSkillCard(skill) {
   if (skill === 'roll') {
     return {
@@ -1023,7 +1130,7 @@ export function rollUpgradeChoices(state, count = 3) {
     }
     shuffle(support, rng);
     if (support.length) firstCards.push(support[0]);
-    return firstCards.slice(0, count);
+    return attachCardSynergies(state, firstCards.slice(0, count));
   }
   const rareMode = (state.pendingRare || 0) > 0;
   const cards = [];
@@ -1128,11 +1235,53 @@ export function rollUpgradeChoices(state, count = 3) {
       if (picked.length >= count) break;
       if (picked.indexOf(c) === -1) picked.push(c);
     }
+    // 每 5 级保底一张金色机制卡（闪电/新星/复活/环绕/护体/感染），让构筑更有质变
+    if (state.level % 5 === 0) {
+      const goldIds = ['thunder', 'nova', 'revive', 'orbit', 'guard', 'infect'];
+      const hasGold = picked.some((c) => c.kind === 'evolve' || goldIds.indexOf(c.id) !== -1);
+      if (!hasGold) {
+        const pool = goldIds.filter((id) => (state.upgrades[id] || 0) < (UPGRADE_BY_ID[id] ? UPGRADE_BY_ID[id].max : 1));
+        if (pool.length) {
+          shuffle(pool, rng);
+          const gc = makeStaticCard(UPGRADE_BY_ID[pool[0]], state);
+          gc.gold = true;
+          let idx = -1;
+          for (let i = picked.length - 1; i >= 0; i--) { if (!isWeaponish(picked[i])) { idx = i; break; } }
+          if (idx < 0) idx = picked.length - 1;
+          if (idx >= 0) picked[idx] = gc;
+        }
+      }
+    }
   }
   let fi = 0;
   while (picked.length < count && fi < FALLBACKS.length) picked.push(makeStaticCard(FALLBACKS[fi++], state));
   while (picked.length < count) picked.push(makeStaticCard(FALLBACKS[FALLBACKS.length - 1], state));
-  return picked.slice(0, count);
+  return attachCardSynergies(state, picked.slice(0, count));
+}
+
+// 每局一次免费换牌：仅普通升级三选一可用（首升 / 每 5 级机制卡保底轮 / Boss 奖励轮禁用）
+export function canRerollUpgrade(state) {
+  if (!state || state.phase !== 'running' || !hasPendingChoices(state)) return false;
+  if (!state.firstUpgradeDone) return false;
+  if ((state.pendingRare || 0) > 0) return false;
+  if (state.level % 5 === 0) return false;
+  return (state.rerollsLeft || 0) > 0;
+}
+
+// 免费换牌：保持现有合法候选、上限与排重规则；优先换出至少一张不同的牌，
+// 无法组成不同合法三选一时返回 null（保持原牌、不扣次数）。不改动升级次数/血量/分数。
+export function rerollUpgradeChoices(state, currentChoices, count = 3) {
+  if (!canRerollUpgrade(state)) return null;
+  const cur = Array.isArray(currentChoices) ? currentChoices : [];
+  const curIds = new Set(cur.map((c) => c.id));
+  let next = null;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const cand = rollUpgradeChoices(state, count);
+    if (cand.some((c) => !curIds.has(c.id))) { next = cand; break; }
+  }
+  if (!next) return null;
+  state.rerollsLeft = Math.max(0, (state.rerollsLeft || 0) - 1);
+  return next;
 }
 
 function consumePendingChoice(state) {
@@ -1262,15 +1411,15 @@ export function spawnEnemy(state, type, x, y, opts = {}) {
   const dmgMul = isBoss ? 1 : scaleDmg(state);
   const smallMul = opts.small ? 0.62 : 1;
   let maxHp = Math.round(def.hp * hpMul * (opts.small ? 0.35 : 1));
-  if (opts.elite && !def.noElite) maxHp = Math.round(maxHp * 1.65);
+  if (opts.elite && !def.noElite) maxHp = Math.round(maxHp * 2.35);
   const pInit = state.player;
   const fdx0 = pInit ? pInit.x - x : 0, fdy0 = pInit ? pInit.y - y : 1;
   const fl0 = Math.hypot(fdx0, fdy0) || 1;
   const e = {
     id: state.nextId++, type, x, y, r: def.r * smallMul, hp: maxHp, maxHp: maxHp,
-    speed: def.speed * (isBoss ? 1 : scaleSpeed(state)) * (opts.elite ? 1.06 : 1) * (opts.small ? 1.18 : 1),
-    dmg: def.dmg * dmgMul * (opts.elite ? 1.15 : 1),
-    xp: def.xp, score: def.score * (opts.elite ? 2.2 : 1) * (opts.small ? 0.4 : 1),
+    speed: def.speed * (isBoss ? 1 : scaleSpeed(state)) * (opts.elite ? 1.08 : 1) * (opts.small ? 1.18 : 1),
+    dmg: def.dmg * dmgMul * (opts.elite ? 1.45 : 1),
+    xp: Math.max(1, Math.round(def.xp * (opts.elite && !def.noElite ? 1.6 : 1))), score: def.score * (opts.elite ? 2.6 : 1) * (opts.small ? 0.4 : 1),
     boss: isBoss, elite: !!opts.elite && !def.noElite && !def.boss, affixes: [], shield: 0, shieldMax: 0,
     phase: state.rng() * Math.PI * 2, anim: state.rng() * 3,
     hitFlash: 0, squashT: 0, orbitHitCd: 0, kx: 0, ky: 0, castT: 0,
@@ -1692,20 +1841,20 @@ function updateSpawning(state, dt) {
     return;
   }
   const tier = state.heatTier || 0;
-  // 难度曲线：开局刷怪更慢、上限更低；150 秒后压力逐渐加大
-  let interval = Math.max(0.24, 1.12 - t * 0.0011 - Math.max(0, t - 150) * 0.0007);
+  // 难度曲线：开局不再过于轻松，刷怪更紧凑；150 秒后压力继续加大
+  let interval = Math.max(0.24, 0.95 - t * 0.0011 - Math.max(0, t - 150) * 0.0007);
   interval /= 1 + tier * 0.10;
   if (state.event && state.event.kind === 'frenzy' && state.event.spawned) interval *= 0.58;
   if (ruleActive(state, 'monsterRage')) interval *= 0.82;
   if (state.storm && state.storm.phase === 'active') interval *= 0.86;
-  let cap = Math.min(MAX_ENEMIES, 10 + Math.floor(t / 22) + Math.floor(Math.max(0, t - 150) / 18) + tier * 3);
+  let cap = Math.min(MAX_ENEMIES, 12 + Math.floor(t / 22) + Math.floor(Math.max(0, t - 150) / 18) + tier * 3);
   if (state.event && state.event.kind === 'frenzy') cap += 6;
   if (ruleActive(state, 'monsterRage')) cap += 4;
   if (state.event && (state.event.kind === 'cry' || state.event.kind === 'banana' || state.event.kind === 'kangaroo' || state.event.kind === 'shark')) cap += 4;
   // 新手保护：拿到第一把武器之前降低刷怪速度与上限，避免还没选武器就被围死
   if (!state.firstUpgradeDone) {
-    interval *= 1.9;
-    cap = Math.min(cap, 5);
+    interval *= 1.35;
+    cap = Math.min(cap, 6);
   }
   state.spawnTimer -= dt;
   if (state.spawnTimer <= 0 && state.enemies.length < cap) {
@@ -1826,9 +1975,12 @@ function addXp(state, raw) {
   while (state.xp >= state.xpNeed && safety < 8) {
     state.xp -= state.xpNeed;
     state.level += 1;
+    // 升级后主角生命上限缓慢成长，并回复少量生命
+    p.maxHp += 4;
+    p.hp = Math.min(p.maxHp, p.hp + 4);
     state.xpNeed = xpNeedFor(state.level);
     state.pendingLevelUps += 1;
-    state.events.push({ type: 'levelup', level: state.level });
+    state.events.push({ type: 'levelup', level: state.level, maxHp: p.maxHp });
     safety += 1;
   }
   autoUnlockSkills(state);
@@ -2131,6 +2283,24 @@ export function damagePlayer(state, dmg, srcX, srcY) {
     resolveObstacles(state, p, 24);
   }
   if (p.hp <= 0) {
+    // 复活机会：免死一次，回复 60% 生命并震开周围敌人
+    if (p.reviveLeft > 0) {
+      p.reviveLeft = 0;
+      p.hp = Math.round(p.maxHp * 0.6);
+      p.invuln = Math.max(p.invuln, 2.2);
+      state.shake = Math.min(18, Math.max(state.shake, 12));
+      for (const e of state.enemies) {
+        if (e.dead || e.boss) continue;
+        const dx = e.x - p.x, dy = e.y - p.y;
+        const d = Math.hypot(dx, dy) || 1;
+        if (d < 260) damageEnemy(state, e, 60 + p.maxHp * 0.4, { source: 'revive', kx: dx / d, ky: dy / d, knock: 520 });
+      }
+      for (const b of state.enemyBullets) {
+        if (!b.dead && dist2(b.x, b.y, p.x, p.y) < 260 * 260) b.dead = true;
+      }
+      state.events.push({ type: 'revive', x: p.x, y: p.y });
+      return true;
+    }
     p.hp = 0;
     p.dead = true;
     state.phase = 'defeat';
@@ -2164,6 +2334,7 @@ function triggerRollWave(state) {
 function finishDash(state) {
   const p = state.player;
   p.dashT = 0;
+  p.skillLinkT = Math.max(p.skillLinkT, 0.9);
   const hasWave = p.bellyLevel > 0;
   const radius = hasWave ? 120 + 22 * p.bellyLevel : 0;
   state.events.push({ type: 'dashEnd', x: p.x, y: p.y, radius: radius, wave: hasWave });
@@ -2230,8 +2401,8 @@ export function activateSkill(state, id, dirX, dirY) {
     if (p.dashCd > 0 || p.dashT > 0) return false;
     let dx = hasDir ? dirX : p.moveX, dy = hasDir ? dirY : p.moveY;
     if (Math.hypot(dx, dy) < 0.2) { dx = p.aimX; dy = p.aimY; }
-    // 自动攻击模块：技能自瞄最近敌人
-    const at = autoTarget();
+    // 只有没有明确移动方向时才使用技能自瞄，手动走位优先用于闪避
+    const at = !hasDir || Math.hypot(dirX || 0, dirY || 0) < 0.2 ? autoTarget() : null;
     if (at) { dx = at.x - p.x; dy = at.y - p.y; }
     const len = Math.hypot(dx, dy) || 1;
     p.dashDirX = dx / len;
@@ -2241,6 +2412,7 @@ export function activateSkill(state, id, dirX, dirY) {
     p.padT = 0; p.padVx = 0; p.padVy = 0;
     p.dashHitIds = [];
     p.dashCd = BASE.dashCd * (p.dashCdMul || 1);
+    p.skillLinkT = 0.9;
     p.invuln = Math.max(p.invuln, 0.36);
     state.shake = Math.min(14, Math.max(state.shake, 4));
     state.events.push({ type: 'dash', x: p.x, y: p.y, dx: p.dashDirX, dy: p.dashDirY });
@@ -2251,13 +2423,16 @@ export function activateSkill(state, id, dirX, dirY) {
     if (p.rollCd > 0 || p.rollT > 0 || p.dashT > 0) return false;
     let dx = hasDir ? dirX : p.moveX, dy = hasDir ? dirY : p.moveY;
     if (Math.hypot(dx, dy) < 0.2) { dx = p.aimX; dy = p.aimY; }
-    // 自动攻击模块：技能自瞄最近敌人
-    const at = autoTarget();
+    // 只有没有明确移动方向时才使用技能自瞄，手动走位优先用于闪避
+    const at = !hasDir || Math.hypot(dirX || 0, dirY || 0) < 0.2 ? autoTarget() : null;
     if (at) { dx = at.x - p.x; dy = at.y - p.y; }
     const len = Math.hypot(dx, dy) || 1;
     p.rollDirX = dx / len; p.rollDirY = dy / len;
-    const waves = rollWaves(p);
+    p.rollLink = p.skillLinkT > 0;
+    p.skillLinkT = 0;
+    const waves = rollWaves(p) + (p.rollLink ? 1 : 0);
     p.rollCd = BASE.rollCd;
+    p.rollLink = false;
     p.rollT = BASE.rollTime + waves * BASE.rollStep;
     p.rollWavesLeft = waves;
     p.rollWaveTimer = 0.12;
@@ -2294,8 +2469,10 @@ function weaponStats(state, w) {
   let dmg = def.dmg * (1 + 0.22 * (lv - 1)) * (w.evo ? 1.15 : 1);
   dmg *= p.weaponDmg * (ruleActive(state, 'glassCannon') ? 1.3 : 1) * (p.buffT > 0 ? 1.2 : 1);
   if (p.combo >= 10 && p.joyLevel > 0) dmg *= 1 + 0.04 * p.joyLevel;
+  if (w.id === 'boomerang' && synergyActive(state, 'spinPierce')) dmg *= 1.12;
   let interval = def.interval * Math.pow(0.9, lv - 1);
   interval /= p.weaponRate * (ruleActive(state, 'milkParty') ? 1.15 : 1) * (p.buffT > 0 ? 1.08 : 1);
+  if (w.id === 'pistol' && synergyActive(state, 'rapidPistol')) interval *= 0.85;
   return { def: def, lv: lv, dmg: dmg, interval: Math.max(0.055, interval) };
 }
 
@@ -2360,7 +2537,7 @@ function fireWeapon(state, w, aimAngle, auto) {
       addBullet(state, Object.assign({}, common, {
         kind: 'boomerang', x: px, y: py,
         vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
-        r: def.r + (w.evo ? 6 : 0), life: 3.2, pierce: 99, maxDist: maxDist, traveled: 0, returning: false, baseSpeed: speed,
+        r: def.r + (w.evo ? 6 : 0) + (synergyActive(state, 'spinPierce') ? Math.round(def.r * 0.15) : 0), life: 3.2, pierce: 99, maxDist: maxDist, traveled: 0, returning: false, baseSpeed: speed,
       }));
     }
   } else if (w.id === 'spray') {
@@ -2378,7 +2555,7 @@ function fireWeapon(state, w, aimAngle, auto) {
     }
   } else if (w.id === 'bounce') {
     const count = 1 + (st.lv >= 3 ? 1 : 0) + (w.evo ? 1 : 0) + extra + (milkParty ? 1 : 0);
-    const bounces = 2 + Math.floor((st.lv - 1) / 2) + (w.evo ? 3 : 0);
+    const bounces = 2 + Math.floor((st.lv - 1) / 2) + (w.evo ? 3 : 0) + (synergyActive(state, 'chainBounce') ? 1 : 0);
     const bounceRange = def.bounceRange + st.lv * 15 + (w.evo ? 70 : 0);
     for (let i = 0; i < count; i++) {
       const off = count === 1 ? 0 : (i - (count - 1) / 2) * 0.13;
@@ -2425,6 +2602,28 @@ function updatePlayerFire(state, dt, input) {
     aimAngle = Math.atan2(input.aimY, input.aimX); aimSet = true;
   } else if (moving) {
     aimAngle = Math.atan2(my, mx); aimSet = true;
+    // 手动攻击带轻微自瞄：前方 75 度扇形内的最近敌人会把射击方向往它拉一部分，不再只朝前进方向直射
+    if (p.weapons.length > 0) {
+      const cone = 75 * Math.PI / 180;
+      let best = null, bestD = 560 * 560;
+      for (const e of state.enemies) {
+        if (e.dead || (e.entranceT || 0) > 0) continue;
+        const dx = e.x - p.x, dy = e.y - p.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > bestD) continue;
+        let diff = Math.atan2(dy, dx) - aimAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        if (Math.abs(diff) > cone) continue;
+        bestD = d2; best = e;
+      }
+      if (best) {
+        let diff = Math.atan2(best.y - p.y, best.x - p.x) - aimAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        aimAngle += diff * 0.68;
+      }
+    }
   } else if (p.weapons.length > 0) {
     const target = findNearestEnemy(state, p.x, p.y, 720, false);
     if (target) { aimAngle = Math.atan2(target.y - p.y, target.x - p.x); aimSet = true; }
@@ -2472,9 +2671,10 @@ function updateGuardBubbles(state, dt) {
   const orbN = p.orbitLevel > 0 ? 1 + p.orbitLevel : 0;
   p.damageOrbs.length = orbN;
   if (orbN <= 0) return;
-  const base = -state.time * 2.7;
+  const orbitSyn = synergyActive(state, 'orbitGuard');
+  const base = -state.time * (orbitSyn ? 3.2 : 2.7);
   const radius = 94;
-  const orbDmg = 10 + p.orbitLevel * 8;
+  const orbDmg = (10 + p.orbitLevel * 8) * (orbitSyn ? 1.3 : 1);
   for (let i = 0; i < orbN; i++) {
     const ang = base + (i * Math.PI * 2) / orbN;
     const ox = p.x + Math.cos(ang) * radius, oy = p.y + Math.sin(ang) * radius;
@@ -2488,6 +2688,77 @@ function updateGuardBubbles(state, dt) {
       const d = Math.hypot(dx, dy) || 1;
       damageEnemy(state, e, orbDmg * p.weaponDmg, { source: 'orbit', kx: dx / d, ky: dy / d, knock: 120 });
       state.events.push({ type: 'orbitHit', x: e.x, y: e.y });
+    }
+  }
+}
+
+// 回血按钮：每 20 秒刷新一次，回复 25% 生命上限
+export function activateHeal(state) {
+  if (!state || state.phase !== 'running' || hasPendingChoices(state)) return false;
+  const p = state.player;
+  if (p.healCd > 0 || p.hp >= p.maxHp) return false;
+  const before = p.hp;
+  p.hp = Math.min(p.maxHp, p.hp + Math.max(18, Math.round(p.maxHp * 0.25)));
+  p.healCd = 20;
+  p.invuln = Math.max(p.invuln || 0, 0.6);
+  state.events.push({ type: 'heal', value: Math.round(p.hp - before), x: p.x, y: p.y, button: true });
+  return true;
+}
+
+// 机制型被动：连锁闪电、冰冻新星与回血冷却计时
+function updateSpecialPassives(state, dt) {
+  const p = state.player;
+  if (p.healCd > 0) p.healCd = Math.max(0, p.healCd - dt);
+  if (p.thunderLevel > 0) {
+    p.thunderCd = (p.thunderCd || 0) - dt;
+    if (p.thunderCd <= 0) {
+      const lv = p.thunderLevel;
+      const first = findNearestEnemy(state, p.x, p.y, 480, false);
+      if (first && !first.dead && (first.entranceT || 0) <= 0) {
+        const pts = [{ x: p.x, y: p.y - 18 }];
+        const hit = {};
+        const dmg = (20 + lv * 14) * (1 + (p.weaponDmg - 1) * 0.5);
+        let cur = first;
+        for (let i = 0; i <= lv && cur; i++) {
+          hit[cur.id] = true;
+          pts.push({ x: cur.x, y: cur.y });
+          damageEnemy(state, cur, i === 0 ? dmg : dmg * 0.7, { source: 'thunder' });
+          if (i === lv) break;
+          let next = null, bd = 210 * 210;
+          for (const e of state.enemies) {
+            if (e.dead || hit[e.id] || (e.entranceT || 0) > 0) continue;
+            const d = dist2(e.x, e.y, cur.x, cur.y);
+            if (d < bd) { bd = d; next = e; }
+          }
+          cur = next;
+        }
+        state.events.push({ type: 'thunder', points: pts });
+        p.thunderCd = Math.max(1.2, 2.7 - lv * 0.25);
+      } else {
+        p.thunderCd = 0.35;
+      }
+    }
+  }
+  if (p.novaLevel > 0) {
+    p.novaCd = (p.novaCd || 0) - dt;
+    if (p.novaCd <= 0) {
+      const lv = p.novaLevel;
+      const radius = 150 + lv * 28;
+      const dmg = (16 + lv * 12) * (1 + (p.weaponDmg - 1) * 0.5);
+      state.events.push({ type: 'nova', x: p.x, y: p.y, radius });
+      for (const e of state.enemies) {
+        if (e.dead) continue;
+        const dx = e.x - p.x, dy = e.y - p.y;
+        const d = Math.hypot(dx, dy) || 1;
+        if (d > radius + e.r * 0.75) continue;
+        damageEnemy(state, e, dmg, { source: 'nova', kx: dx / d, ky: dy / d, knock: 240 });
+        if (e.hp > 0) { e.slowT = Math.max(e.slowT || 0, 1.6); e.slowMul = Math.min(e.slowMul || 1, 0.55); }
+      }
+      for (const b of state.enemyBullets) {
+        if (!b.dead && dist2(b.x, b.y, p.x, p.y) <= radius * radius) b.dead = true;
+      }
+      damageBreakablesInRadius(state, p.x, p.y, radius, dmg * 0.8, 'nova');
+      p.novaCd = 7.5 - lv;
     }
   }
 }
@@ -2533,10 +2804,11 @@ function onBulletHitEnemy(state, b, e) {
   }
   // 武器附加状态
   if (b.kind === 'spray') {
-    e.sprayT = Math.max(e.sprayT || 0, 1.5);
-    e.sprayDps = Math.max(e.sprayDps || 0, (3 + b.level * 1.3) * p.weaponDmg);
-    e.slowT = Math.max(e.slowT || 0, 1.1);
-    e.slowMul = Math.min(e.slowMul || 1, b.evo ? 0.52 : 0.64);
+    const icePool = synergyActive(state, 'icePool');
+    e.sprayT = Math.max(e.sprayT || 0, icePool ? 2.0 : 1.5);
+    e.sprayDps = Math.max(e.sprayDps || 0, (3 + b.level * 1.3) * p.weaponDmg * (icePool ? 1.15 : 1));
+    e.slowT = Math.max(e.slowT || 0, icePool ? 2.0 : 1.1);
+    e.slowMul = Math.min(e.slowMul || 1, icePool ? (b.evo ? 0.36 : 0.42) : (b.evo ? 0.52 : 0.64));
   }
   if (p.slowLevel > 0) {
     e.slowT = Math.max(e.slowT || 0, 1.2 + p.slowLevel * 0.35);
@@ -2549,7 +2821,8 @@ function onBulletHitEnemy(state, b, e) {
   if (p.chain > 0) chainLightning(state, e, b.damage * 0.55, p.chain, e.x, e.y);
   const blastLevel = (b.explode || 0) + (b.evoBlast ? 1 : 0);
   if (blastLevel > 0 && b.kind !== 'spray') {
-    explodeAt(state, b.x, b.y, 62 + blastLevel * 18, b.damage * (0.30 + 0.10 * blastLevel) * (crit ? 1.3 : 1), e.id);
+    const synBlast = b.kind === 'triple' && synergyActive(state, 'blastShot');
+    explodeAt(state, b.x, b.y, (62 + blastLevel * 18) * (synBlast ? 1.3 : 1), b.damage * (0.30 + 0.10 * blastLevel) * (crit ? 1.3 : 1) * (synBlast ? 1.1 : 1), e.id);
   }
   if (b.kind === 'bounce' && b.bounces > 0) {
     redirectBounce(state, b, e.x, e.y);
@@ -2677,6 +2950,7 @@ function updatePlayer(state, dt, input) {
   p.attackPulse = Math.max(0, p.attackPulse - dt);
   p.tiredT = Math.max(0, p.tiredT - dt);
   p.rollCd = Math.max(0, p.rollCd - dt);
+  p.skillLinkT = Math.max(0, p.skillLinkT - dt);
   p.ultCd = Math.max(0, p.ultCd - dt);
   p.dashCd = Math.max(0, p.dashCd - dt);
   p.buffT = Math.max(0, p.buffT - dt);
@@ -3673,6 +3947,7 @@ export function stepGame(state, dt, input = {}) {
   updateGuardBubbles(state, dt);
   updateBullets(state, dt);
   updateEnemies(state, dt);
+  updateSpecialPassives(state, dt);
   updateEnemyBullets(state, dt);
   updatePickups(state, dt);
   updateHeat(state, dt);
